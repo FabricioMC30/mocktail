@@ -279,6 +279,14 @@ target_compile_definitions(mocktail_updater PRIVATE
 )
 mocktail_apply_compile_options(mocktail_updater)
 
+if(MOCKTAIL_R36_TARGET)
+  set_target_properties(mocktail_updater PROPERTIES
+    BUILD_RPATH_USE_ORIGIN TRUE
+    BUILD_RPATH "\$ORIGIN"
+    INSTALL_RPATH "\$ORIGIN"
+  )
+endif()
+
 add_library(mocktail_legacy_jnivm STATIC
   src/jnivm/jnivm.cc
   src/jnivm/jni_references.cc
@@ -408,6 +416,14 @@ else()
 endif()
 mocktail_apply_compile_options(mocktail_cookie_helper)
 
+if(MOCKTAIL_R36_TARGET)
+  set_target_properties(mocktail_cookie_helper PROPERTIES
+    BUILD_RPATH_USE_ORIGIN TRUE
+    BUILD_RPATH "\$ORIGIN"
+    INSTALL_RPATH "\$ORIGIN"
+  )
+endif()
+
 add_library(mocktail_services STATIC
   src/services/http_client.cc
   src/services/auth_service.cc
@@ -480,6 +496,11 @@ if(MOCKTAIL_BUILD_R36_WPE_PROBE)
     PkgConfig::WPE_WEBKIT
   )
   mocktail_apply_compile_options(mocktail_r36_wpe_probe)
+  set_target_properties(mocktail_r36_wpe_probe PROPERTIES
+    BUILD_RPATH_USE_ORIGIN TRUE
+    BUILD_RPATH "\$ORIGIN"
+    INSTALL_RPATH "\$ORIGIN/wpe-runtime;\$ORIGIN"
+  )
   install(TARGETS mocktail_r36_wpe_probe
     RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/mocktail
     COMPONENT Runtime

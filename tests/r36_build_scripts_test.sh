@@ -28,7 +28,7 @@ link_status=$?
 set -e
 [ "$link_status" -eq 2 ] || {
   cat "$TMP/link-names.log" >&2
-  printf 'Expected linker-name preparation exit 2 for missing sysroot; got %s\\n' "$link_status" >&2
+  printf 'Expected linker-name preparation exit 2 for missing sysroot; got %s\n' "$link_status" >&2
   exit 1
 }
 [ ! -e "$TMP/should-not-build" ] || {
@@ -57,4 +57,7 @@ grep -q 'mocktail_r36_wpe_probe' "$ROOT/CMakeLists.txt"
 grep -q 'wpe_buffer_dma_buf_get_fd' "$ROOT/src/webview/r36/mocktail_wpe_platform.cc"
 grep -q 'Experimental WPEPlatform source and probe' "$ROOT/docs/r36/WPE_CUSTOM_PLATFORM_IMPLEMENTATION.md"
 
+bash -n "$ROOT/scripts/r36_bundle_runtime_deps.sh"
+grep -q 'r36_bundle_runtime_deps.sh' "$ROOT/scripts/build_r36.sh"
+grep -Fq 'INSTALL_RPATH "\$ORIGIN"' "$ROOT/CMakeLists.txt"
 echo "R36 build guards and read-only preflight tests passed."

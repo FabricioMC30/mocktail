@@ -79,3 +79,6 @@ R36_SYSROOT="$PWD/sysroot" bash scripts/r36_link_runtime_sonames.sh
 ~~~
 
 The script creates relative symlinks inside the host-side sysroot only, and only when it can resolve an AArch64 library already present there. It refuses broken existing links and never writes to ArkOS. The preflight checks these linker names before allowing the main CMake configure step.
+
+
+Host dependency for packaging: install `patchelf` in WSL before running the final package step. It is used only on copied ARM64 shared libraries inside the local staging directory to set their private `$ORIGIN` RPATH; it does not touch the device sysroot or ArkOS.

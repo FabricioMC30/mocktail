@@ -67,6 +67,9 @@ printf '%s\n' "Mocktail-R36 staging directory v1" > "$STAGE_MARKER"
 trap 'if [ -d "$STAGE_DIR" ] && [ ! -e "$STAGE_MARKER" ]; then printf "%s\n" "Mocktail-R36 staging directory v1" > "$STAGE_MARKER"; fi' EXIT
 DESTDIR="$STAGE_DIR" cmake --install "$BUILD_DIR"
 
+R36_SYSROOT="$SYSROOT" R36_STAGE_DIR="$STAGE_DIR" \
+  bash "$ROOT/scripts/r36_bundle_runtime_deps.sh"
+
 for binary in "$STAGE_DIR/usr/bin/mocktail" \
               "$STAGE_DIR/usr/lib/mocktail/mocktail_updater" \
               "$STAGE_DIR/usr/lib/mocktail/mocktail_cookie_helper"; do
