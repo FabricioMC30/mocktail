@@ -29,24 +29,33 @@ need_file() {
   fi
 }
 
+need_cmake_config() {
+  local name="$1"
+  if find "$SYSROOT/usr" -type f -name "$name" -print -quit 2>/dev/null | grep -q .; then
+    printf '[OK] CMake config: %s\\n' "$name"
+  else
+    printf '[FALTA] CMake config: %s\\n' "$name"
+    MISSING=$((MISSING + 1))
+  fi
+}
 need_any_file() {
   local candidate
   for candidate in "$@"; do
     if [ -e "$candidate" ]; then
-      printf '[OK] %s\\n' "$candidate"
+      printf '[OK] %s\n' "$candidate"
       return 0
     fi
   done
-  printf '[FALTA] cualquiera de: %s\\n' "$*"
+  printf '[FALTA] cualquiera de: %s\n' "$*"
   MISSING=$((MISSING + 1))
 }
 check_aarch64_elf() {
   local path="$1"
   if [ -e "$path" ]; then
     if readelf -h "$path" 2>/dev/null | grep -q 'AArch64'; then
-      printf '[OK] ELF AArch64: %s\\n' "$path"
+      printf '[OK] ELF AArch64: %s\n' "$path"
     else
-      printf '[ERROR] ELF no AArch64 o ilegible: %s\\n' "$path"
+      printf '[ERROR] ELF no AArch64 o ilegible: %s\n' "$path"
       MISSING=$((MISSING + 1))
     fi
   fi
@@ -104,17 +113,10 @@ check_aarch64_elf "$SYSROOT/usr/lib/aarch64-linux-gnu/libEGL.so"
 check_aarch64_elf "$SYSROOT/usr/lib/aarch64-linux-gnu/libGLESv2.so"
 
 section "CONFIGURACIONES CMAKE"
-for pattern in \
-  "$SYSROOT/usr/lib/aarch64-linux-gnu/cmake/SDL3/SDL3Config.cmake" \
-  "$SYSROOT/usr/lib/aarch64-linux-gnu/cmake/SDL3_ttf/SDL3_ttfConfig.cmake" \
-  "$SYSROOT/usr/lib/cmake/SDL3/SDL3Config.cmake" \
-  "$SYSROOT/usr/lib/cmake/SDL3_ttf/SDL3_ttfConfig.cmake"; do
-  [ ! -e "$pattern" ] || printf '[OK] %s\\n' "$pattern"
-done
-if ! find "$SYSROOT/usr" -type f \( -name SDL3Config.cmake -o -name SDL3_ttfConfig.cmake \) -print -quit 2>/dev/null | grep -q .; then
-  printf '[FALTA] SDL3Config.cmake / SDL3_ttfConfig.cmake en el sysroot\\n'
-  MISSING=$((MISSING + 1))
-fi
+need_cmake_config SDL3Config.cmake
+need_cmake_config SDL3_ttfConfig.cmake
+need_cmake_config nlohmann_jsonConfig.cmake
+
 section "PKG-CONFIG CRUZADO"
 if command -v pkg-config >/dev/null 2>&1; then
   export PKG_CONFIG_SYSROOT_DIR="$SYSROOT"
