@@ -4,6 +4,7 @@
 #include <SDL3/SDL_video.h>
 
 #include <cstdio>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -195,7 +196,9 @@ class SdlPlatformRuntime final : public PlatformRuntime {
         properties, SDL_PROP_WINDOW_KMSDRM_DRM_FD_NUMBER, -1);
     void* kmsdrm_gbm_device = SDL_GetPointerProperty(
         properties, SDL_PROP_WINDOW_KMSDRM_GBM_DEVICE_POINTER, nullptr);
-    if (kmsdrm_fd >= 0 && kmsdrm_gbm_device != nullptr) {
+    if (kmsdrm_fd >= 0 &&
+        kmsdrm_fd <= std::numeric_limits<int>::max() &&
+        kmsdrm_gbm_device != nullptr) {
       descriptor.window_system = NativeWindowSystem::kKmsDrm;
       descriptor.kmsdrm_drm_fd = static_cast<int>(kmsdrm_fd);
       descriptor.kmsdrm_device_index = static_cast<int>(
