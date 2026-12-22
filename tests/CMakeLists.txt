@@ -333,12 +333,15 @@ target_link_libraries(webview_helper_launcher_test PRIVATE
 )
 mocktail_apply_compile_options(webview_helper_launcher_test)
 
-add_executable(webview_helper_policy_test webview_helper_policy_test.cc)
-target_link_libraries(webview_helper_policy_test PRIVATE
-  Mocktail::WebViewHelperPolicy
-  GTest::gtest_main
-)
-mocktail_apply_compile_options(webview_helper_policy_test)
+if(MOCKTAIL_BUILD_DESKTOP_WEBVIEW_HELPER)
+  add_executable(webview_helper_policy_test webview_helper_policy_test.cc)
+  target_link_libraries(webview_helper_policy_test PRIVATE
+    Mocktail::WebViewHelperPolicy
+    PkgConfig::WEBKITGTK6
+    GTest::gtest_main
+  )
+  mocktail_apply_compile_options(webview_helper_policy_test)
+endif()
 
 add_executable(webview_roblox_cookie_test webview_roblox_cookie_test.cc)
 target_link_libraries(webview_roblox_cookie_test PRIVATE
@@ -1022,7 +1025,9 @@ gtest_discover_tests(command_line_test)
 gtest_discover_tests(roblox_launch_uri_test)
 gtest_discover_tests(external_launch_broker_test)
 gtest_discover_tests(webview_helper_launcher_test)
-gtest_discover_tests(webview_helper_policy_test)
+if(MOCKTAIL_BUILD_DESKTOP_WEBVIEW_HELPER)
+  gtest_discover_tests(webview_helper_policy_test)
+endif()
 gtest_discover_tests(webview_roblox_cookie_test)
 gtest_discover_tests(startup_state_machine_test)
 gtest_discover_tests(game_session_coordinator_test)
