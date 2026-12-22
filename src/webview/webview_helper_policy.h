@@ -1,8 +1,6 @@
 #ifndef MOCKTAIL_WEBVIEW_WEBVIEW_HELPER_POLICY_H_
 #define MOCKTAIL_WEBVIEW_WEBVIEW_HELPER_POLICY_H_
 
-#include <jsc/jsc.h>
-
 #include <cstddef>
 #include <string>
 #include <string_view>
@@ -45,8 +43,10 @@ bool IsEssentialWebResource(const char* uri);
 std::string BoundedLogToken(const char* value, std::string_view fallback);
 UriPolicyResult EvaluateNavigationUri(const char* uri);
 const char* CaptchaEventName(CaptchaEventType type);
-bool ExtractExecuteRobloxCommand(JSCValue* value, std::string* command);
-bool ExtractRobloxWkHybridCommand(JSCValue* value, std::string* command);
+bool ExtractExecuteRobloxCommand(std::string_view json_object,
+                                 std::string* command);
+bool ExtractRobloxWkHybridCommand(std::string_view json_envelope,
+                                  std::string* command);
 bool ParseCaptchaEvent(std::string_view command, CaptchaEvent* event);
 std::string BuildCallbackScript(std::string_view callback_id);
 
