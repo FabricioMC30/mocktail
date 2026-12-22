@@ -207,13 +207,24 @@ pkg_check_modules(MINIZIP REQUIRED IMPORTED_TARGET minizip)
 pkg_check_modules(CAPSTONE REQUIRED IMPORTED_TARGET capstone)
 pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
 pkg_check_modules(LIBSECRET QUIET IMPORTED_TARGET libsecret-1)
+
+option(MOCKTAIL_R36_TARGET
+  "Build the ArkOS/R36 Ultra target profile" OFF)
+if(MOCKTAIL_R36_TARGET)
+  set(MOCKTAIL_DESKTOP_COMPONENTS_DEFAULT OFF)
+else()
+  set(MOCKTAIL_DESKTOP_COMPONENTS_DEFAULT ON)
+endif()
+
 option(MOCKTAIL_BUILD_DESKTOP_FAILURE_DIALOG
-  "Build the GTK/libadwaita desktop failure dialog" ON)
+  "Build the GTK/libadwaita desktop failure dialog"
+  ${MOCKTAIL_DESKTOP_COMPONENTS_DEFAULT})
 if(MOCKTAIL_BUILD_DESKTOP_FAILURE_DIALOG)
   pkg_check_modules(LIBADWAITA REQUIRED IMPORTED_TARGET "libadwaita-1>=1.6")
 endif()
 option(MOCKTAIL_BUILD_DESKTOP_WEBVIEW_HELPER
-  "Build the GTK4/WebKitGTK desktop WebView helper" ON)
+  "Build the GTK4/WebKitGTK desktop WebView helper"
+  ${MOCKTAIL_DESKTOP_COMPONENTS_DEFAULT})
 if(MOCKTAIL_BUILD_DESKTOP_WEBVIEW_HELPER)
   pkg_check_modules(GTK4 REQUIRED IMPORTED_TARGET gtk4)
   pkg_check_modules(WEBKITGTK6 REQUIRED IMPORTED_TARGET webkitgtk-6.0)
@@ -732,6 +743,7 @@ install(FILES
     config/roblox_signing_certificates.json
   DESTINATION "${MOCKTAIL_INSTALL_DATA_DIR}/metadata"
 )
+if(NOT MOCKTAIL_R36_TARGET)
 install(FILES packaging/space.bigrat.mocktail.desktop
   DESTINATION "${CMAKE_INSTALL_DATADIR}/applications"
 )
@@ -752,6 +764,8 @@ foreach(icon_size IN LISTS MOCKTAIL_HICOLOR_ICON_SIZES)
       "${CMAKE_INSTALL_DATADIR}/icons/hicolor/${icon_size}x${icon_size}/apps"
   )
 endforeach()
+endif()
+if(NOT MOCKTAIL_R36_TARGET)
 install(CODE "
   if(NOT DEFINED ENV{DESTDIR} OR \"\$ENV{DESTDIR}\" STREQUAL \"\")
     find_program(MOCKTAIL_GTK_UPDATE_ICON_CACHE gtk-update-icon-cache)
@@ -779,6 +793,7 @@ install(CODE "
     endif()
   endif()
 ")
+endif()
 
 set(MOCKTAIL_PACKAGE_NAME "mocktail" CACHE STRING
   "Native package name"
