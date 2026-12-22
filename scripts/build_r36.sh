@@ -35,7 +35,7 @@ cmake --build "$BUILD_DIR" --parallel "$JOBS"
 
 case "$STAGE_DIR" in
   "$ROOT"/dist/r36-root) ;;
-  *) printf 'Ruta de staging insegura: %s\\n' "$STAGE_DIR" >&2; exit 2 ;;
+  *) printf 'Ruta de staging insegura: %s\n' "$STAGE_DIR" >&2; exit 2 ;;
 esac
 rm -rf -- "$STAGE_DIR"
 DESTDIR="$STAGE_DIR" cmake --install "$BUILD_DIR"
