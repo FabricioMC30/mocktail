@@ -13,6 +13,7 @@ enum class VideoDriverChoice {
   kWayland,
   kX11,
   kNvidiaDirectVulkanX11,
+  kKmsDrm,
 };
 
 struct VideoDriverPolicyInput {
@@ -24,10 +25,13 @@ struct VideoDriverPolicyInput {
   bool has_x11_display = false;
   bool uses_direct_vulkan = false;
   bool has_nvidia_kernel_driver = false;
+  bool force_kmsdrm = false;
+  bool has_kmsdrm_driver = false;
 };
 
 // Resolves the SDL video backend before SDL_Init. An explicit SDL driver is
-// always authoritative. NVIDIA's direct Vulkan WSI uses X11/XWayland by
+// always authoritative. KMSDRM is opt-in because it requires exclusive display
+// ownership; callers must arrange a safe handoff from the active frontend. NVIDIA's direct Vulkan WSI uses X11/XWayland by
 // default when both display transports are available to avoid native Wayland
 // WSI hangs and explicit-sync protocol errors that disconnect the display.
 VideoDriverChoice ResolveVideoDriverChoice(const VideoDriverPolicyInput& input);
