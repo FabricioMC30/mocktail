@@ -207,7 +207,11 @@ pkg_check_modules(MINIZIP REQUIRED IMPORTED_TARGET minizip)
 pkg_check_modules(CAPSTONE REQUIRED IMPORTED_TARGET capstone)
 pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
 pkg_check_modules(LIBSECRET QUIET IMPORTED_TARGET libsecret-1)
-pkg_check_modules(LIBADWAITA REQUIRED IMPORTED_TARGET "libadwaita-1>=1.6")
+option(MOCKTAIL_BUILD_DESKTOP_FAILURE_DIALOG
+  "Build the GTK/libadwaita desktop failure dialog" ON)
+if(MOCKTAIL_BUILD_DESKTOP_FAILURE_DIALOG)
+  pkg_check_modules(LIBADWAITA REQUIRED IMPORTED_TARGET "libadwaita-1>=1.6")
+endif()
 option(MOCKTAIL_BUILD_DESKTOP_WEBVIEW_HELPER
   "Build the GTK4/WebKitGTK desktop WebView helper" ON)
 if(MOCKTAIL_BUILD_DESKTOP_WEBVIEW_HELPER)
@@ -370,11 +374,13 @@ target_compile_definitions(mocktail_failure_dialog_runtime PRIVATE
 )
 mocktail_apply_compile_options(mocktail_failure_dialog_runtime)
 
-add_executable(mocktail_failure_dialog
-  src/ui/mocktail_failure_dialog.cc
-)
-target_link_libraries(mocktail_failure_dialog PRIVATE PkgConfig::LIBADWAITA)
-mocktail_apply_compile_options(mocktail_failure_dialog)
+if(MOCKTAIL_BUILD_DESKTOP_FAILURE_DIALOG)
+  add_executable(mocktail_failure_dialog
+    src/ui/mocktail_failure_dialog.cc
+  )
+  target_link_libraries(mocktail_failure_dialog PRIVATE PkgConfig::LIBADWAITA)
+  mocktail_apply_compile_options(mocktail_failure_dialog)
+endif()
 
 add_executable(mocktail_cookie_helper src/runtime/mocktail_cookie_helper.cc)
 if(LIBSECRET_FOUND)
@@ -686,7 +692,6 @@ install(TARGETS mocktail
 install(TARGETS
     mocktail
     mocktail_updater
-    mocktail_failure_dialog
     mocktail_cookie_helper
     mocktail_audio_sdl
     mocktail_opensles
@@ -704,6 +709,11 @@ install(TARGETS
   RUNTIME DESTINATION "${MOCKTAIL_INSTALL_RUNTIME_DIR}"
   LIBRARY DESTINATION "${MOCKTAIL_INSTALL_RUNTIME_DIR}"
 )
+if(MOCKTAIL_BUILD_DESKTOP_FAILURE_DIALOG)
+  install(TARGETS mocktail_failure_dialog
+    RUNTIME DESTINATION "${MOCKTAIL_INSTALL_RUNTIME_DIR}"
+  )
+endif()
 if(MOCKTAIL_BUILD_DESKTOP_WEBVIEW_HELPER)
   install(TARGETS mocktail_webview_helper
     RUNTIME DESTINATION "${MOCKTAIL_INSTALL_RUNTIME_DIR}"
@@ -818,7 +828,9 @@ endif()
 include(CPack)
 
 add_dependencies(mocktail all_stubs)
-add_dependencies(mocktail mocktail_failure_dialog)
+if(MOCKTAIL_BUILD_DESKTOP_FAILURE_DIALOG)
+  add_dependencies(mocktail mocktail_failure_dialog)
+endif()
 add_dependencies(mocktail mocktail_cookie_helper)
 if(MOCKTAIL_BUILD_DESKTOP_WEBVIEW_HELPER)
   add_dependencies(mocktail mocktail_webview_helper)
