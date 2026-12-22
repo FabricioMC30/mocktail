@@ -44,11 +44,27 @@ cmake -S "$ROOT" -B "$BUILD_DIR" -G Ninja \
 
 cmake --build "$BUILD_DIR" --parallel "$JOBS"
 
+if [ -L "$ROOT/dist" ]; then
+  echo "El directorio dist no puede ser un enlace simbólico." >&2
+  exit 2
+fi
+mkdir -p "$ROOT/dist"
 case "$STAGE_DIR" in
   "$ROOT"/dist/r36-root) ;;
   *) printf 'Ruta de staging insegura: %s\n' "$STAGE_DIR" >&2; exit 2 ;;
 esac
-rm -rf -- "$STAGE_DIR"
+STAGE_MARKER="$STAGE_DIR/.mocktail-r36-stage"
+if [ -e "$STAGE_DIR" ]; then
+  if [ -L "$STAGE_DIR" ] || [ ! -d "$STAGE_DIR" ] || [ ! -f "$STAGE_MARKER" ] ||
+     [ "$(cat "$STAGE_MARKER" 2>/dev/null || true)" != "Mocktail-R36 staging directory v1" ]; then
+    printf 'Staging existente sin marcador válido; no se eliminará: %s\n' "$STAGE_DIR" >&2
+    exit 2
+  fi
+  rm -rf -- "$STAGE_DIR"
+fi
+mkdir -p "$STAGE_DIR"
+printf '%s\n' "Mocktail-R36 staging directory v1" > "$STAGE_MARKER"
+trap 'if [ -d "$STAGE_DIR" ] && [ ! -e "$STAGE_MARKER" ]; then printf "%s\n" "Mocktail-R36 staging directory v1" > "$STAGE_MARKER"; fi' EXIT
 DESTDIR="$STAGE_DIR" cmake --install "$BUILD_DIR"
 
 for binary in "$STAGE_DIR/usr/bin/mocktail" \
@@ -90,8 +106,6 @@ tar -C "$STAGE_DIR" -czf "$ROOT/dist/mocktail-r36-arm64-EXPERIMENTAL.tar.gz" .
 sha256sum "$ROOT/dist/mocktail-r36-arm64-EXPERIMENTAL.tar.gz" \
   > "$ROOT/dist/mocktail-r36-arm64-EXPERIMENTAL.tar.gz.sha256"
 printf '%s\n' "Mocktail-R36 staging directory v1" > "$STAGE_MARKER"
-trap - EXIT
-: > "$STAGE_MARKER"
 trap - EXIT
 
 printf '\nPaquete de staging creado:\n%s\n' \
