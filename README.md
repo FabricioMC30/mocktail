@@ -128,6 +128,10 @@ EmulationStation, open DRM devices, or modify the display.
 
 The [R36 porting plan](docs/r36/PORTING_PLAN.md) tracks the staged work.
 
+For the installable device build, see the [R36 installation requirements](docs/r36/INSTALLATION_REQUIREMENTS.md). A read-only cross-build preflight is available at `bash scripts/r36_build_preflight.sh`. The preflight does not compile or install anything.
+
+**Release status:** no R36 installation package is ready yet. The target sysroot, SDL3 development headers, KMSDRM presentation, Roblox WebView backend, and on-device end-to-end validation remain outstanding.
+
 ## Upstream project
 
 This repository is a device-focused fork of
