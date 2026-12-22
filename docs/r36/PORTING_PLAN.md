@@ -85,13 +85,25 @@ El código también valida que el FD DRM devuelto por SDL quepa en un `int` ante
 
 Estas son pruebas unitarias del contrato de datos. No crean una ventana KMSDRM, no abren DRM, no hacen modeset y no validan presentación.
 
-### 5. Establecer la ruta de pantalla y el ciclo de vida gráfico
+### 5. Integrar EGL/GBM mediante el propietario de SDL3
 
-Inspeccionar el backend gráfico para decidir cómo se comparte el GBM device y cómo se crea/presenta una superficie EGL sin competir con SDL. Cualquier prueba que cree una ventana KMSDRM o tome el control de pantalla requiere planificar por separado la transferencia de control de EmulationStation y un procedimiento de recuperación.
+La inspección de `src/window/window.cc` confirma que Mocktail ya crea el contexto GLES mediante `SDL_GL_CreateContext`, obtiene los handles EGL mediante `SDL_EGL_GetCurrentDisplay`, `SDL_EGL_GetWindowSurface` y `SDL_EGL_GetCurrentConfig`, y presenta mediante `SDL_GL_SwapWindow`.
 
-### 6. Elegir la ruta gráfica según las pruebas
+En el backend KMSDRM, SDL3 administra internamente el dispositivo GBM, la superficie GBM y la superficie EGL. Mocktail no debe crear otro GBM device ni otra EGLSurface para la misma ventana. Las propiedades públicas de SDL permiten consultar el DRM FD y el puntero GBM; ambos son préstamos no propietarios.
 
-El punto de partida confirmado es EGL/OpenGL ES 3.2 del sistema mediante GBM en el render node. Vulkan debe probarse de forma independiente antes de habilitar la ruta Vulkan/ANGLE. La selección del backend debe fallar de forma segura: no recurrir silenciosamente al renderizado por software ni afirmar que existe aceleración sin validarla en el dispositivo.
+Se añadió la selección explícita `MOCKTAIL_FORCE_KMSDRM=1`. Solo se elige KMSDRM si la biblioteca SDL enlazada anuncia ese controlador. Una variable `SDL_VIDEODRIVER`/ `SDL_VIDEO_DRIVER` explícita sigue teniendo prioridad. KMSDRM no se selecciona automáticamente porque requiere control exclusivo de la pantalla.
+
+Cuando el backend activo es KMSDRM, Mocktail usa el puntero `SDL_Window*` únicamente como identificador opaco y estable del ciclo de vida de la superficie Android simulada. No es un `EGLNativeWindowType` y no se pasa a `eglCreateWindowSurface`. SDL conserva la propiedad de la superficie de presentación.
+
+Después de crear el contexto, Mocktail registra el DRM FD, el GBM device y las cadenas GL_VENDOR, GL_RENDERER y GL_VERSION. Si faltan las propiedades DRM/GBM requeridas, la inicialización KMSDRM falla de forma cerrada.
+
+### 6. Habilitar KMSDRM en hardware con transferencia controlada
+
+Antes de ejecutar Mocktail con `MOCKTAIL_FORCE_KMSDRM=1`, EmulationStation debe haber cedido el control DRM mediante un procedimiento de apagado/transferencia validado para ArkOS y con una ruta de recuperación probada. No basta con haber inicializado KMSDRM con `SDL_KMSDRM_REQUIRE_DRM_MASTER=0`: ese modo de diagnóstico no permite presentar fotogramas. No se debe ejecutar una ventana KMSDRM de producción mientras EmulationStation conserva DRM master.
+
+### 7. Elegir la ruta gráfica según las pruebas
+
+El punto de partida confirmado es EGL/OpenGL ES 3.2 del sistema mediante GBM en el render node. La ruta SDL3/KMSDRM todavía debe validarse con una ventana real en la R36 Ultra. Vulkan debe probarse de forma independiente antes de habilitar la ruta Vulkan/ANGLE. La selección del backend debe fallar de forma segura: no recurrir silenciosamente al renderizado por software ni afirmar que existe aceleración sin validarla en el dispositivo.
 
 ### 7. Añadir configuración específica para el dispositivo
 
