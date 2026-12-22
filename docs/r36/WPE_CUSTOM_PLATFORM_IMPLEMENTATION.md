@@ -1,6 +1,6 @@
 # WPEPlatform custom integration plan for Mocktail-R36
 
-Status: architecture defined, implementation pending. This is not a working WebView backend.
+Status: architecture defined; a standalone Unix frame-transport utility and unit-test target are now present. The transport is not yet connected to the helper, SDL compositor or a WPEPlatform implementation. This is not a working WebView backend.
 
 ## Why the current helper must change
 
@@ -24,6 +24,17 @@ The custom WPEDisplay connects to a private GBM/EGL context backed by the R36 Ma
 The parent process already owns the SDL EGL context and calls its GLES text overlay compositor immediately before SDL_GL_SwapWindow. Extend that render path with a WebView overlay compositor that imports received DMA-BUF as EGLImage/GL texture and draws into the existing SDL backbuffer. WPE produces buffers; SDL remains the only process presenting to the physical display.
 
 If DMA-BUF import is unavailable on the Mali stack, allow a bounded SHM copy path for diagnostics only. Do not assume CPU copies at 60 FPS will meet the RK3326 performance budget.
+
+## Transport code now present
+
+The repository now has:
+- `include/runtime/webview_frame_transport.h`
+- `src/runtime/webview_frame_transport.cc`
+- `tests/webview_frame_transport_test.cc`
+
+The utility accepts only AF_UNIX/SOCK_SEQPACKET sockets and implements a versioned little-endian packet with a fixed 64-byte header and up to four plane metadata entries. It passes the plane FDs plus optional rendering fence with SCM_RIGHTS; lifecycle events distinguish FRAME_RENDERED, FRAME_RELEASE (with optional release fence), and FRAME_ERROR. Received FDs are CLOEXEC and are owned by a move-only WebViewFrameMessage that closes them on reset/destruction. The parser rejects wrong socket types, malformed/truncated packets, unknown flags, incorrect FD counts, invalid frame identifiers, unsupported bounds and invalid planes.
+
+The utility has unit tests for descriptor transfer/ownership, acquire/release fences, lifecycle packets, invalid metadata, wrong socket types and malformed packets. It is compiled into Mocktail::WebViewLauncher, but no parent/child socketpair or helper/compositor call site uses it yet. It must not be described as a functioning DMA-BUF overlay until those call sites and on-device tests exist.
 
 ## IPC extension
 

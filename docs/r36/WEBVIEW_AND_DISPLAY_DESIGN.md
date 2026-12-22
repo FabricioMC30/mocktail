@@ -1,6 +1,6 @@
 # WebView and display architecture for R36
 
-Status: design only; WPE backend and DMA-BUF frame IPC are not implemented.
+Status: design plus standalone DMA-BUF frame transport utility; WPE backend and parent/child integration are not implemented.
 
 The selected design is a custom WPEPlatform logical surface inside the existing WebView helper. It sends WPE DMA-BUF frames to the parent Mocktail process over a separate SCM_RIGHTS frame socket. The parent imports and composites those frames in its existing SDL/EGL render thread immediately before SDL_GL_SwapWindow. WPE never opens a physical output or takes DRM master; SDL remains the only display owner.
 
@@ -16,3 +16,6 @@ Official references:
 - https://wpewebkit.org/blog/2026-10-06-wpe-platform.html
 - https://docs.webkit.org/Ports/WebKitGTK%20and%20WPE%20WebKit/Graphics.html
 - https://github.com/neodesys/blog-the-wpe-platform-api/tree/v1.0
+
+
+The standalone transport API is `mocktail::runtime::SendWebViewFrameReady`, `SendWebViewFrameEvent` and `ReceiveWebViewFrameMessage`. It is currently built into `Mocktail::WebViewLauncher` and has dedicated unit tests, but it is not yet wired into the launcher, helper or SDL render loop.

@@ -457,6 +457,7 @@ bool ReceiveWebViewFrameMessage(int socket_fd,
     SetError(error, "message output is null");
     return false;
   }
+  message->Reset();
   if (!IsSeqPacketUnixSocket(socket_fd, error)) return false;
 
   std::array<unsigned char, kMaxPacketSize> packet{};
@@ -473,9 +474,13 @@ bool ReceiveWebViewFrameMessage(int socket_fd,
   wire.msg_control = control.data();
   wire.msg_controllen = control.size();
 
+  int receive_flags = MSG_TRUNC;
+#ifdef MSG_CMSG_CLOEXEC
+  receive_flags |= MSG_CMSG_CLOEXEC;
+#endif
   ssize_t received = -1;
   do {
-    received = recvmsg(socket_fd, &wire, MSG_CMSG_CLOEXEC | MSG_TRUNC);
+    received = recvmsg(socket_fd, &wire, receive_flags);
   } while (received < 0 && errno == EINTR);
   if (received <= 0) {
     SetError(error, "frame socket is closed or receive failed");
@@ -504,6 +509,11 @@ bool ReceiveWebViewFrameMessage(int socket_fd,
       int fd = -1;
       std::memcpy(&fd, data + i * sizeof(int), sizeof(int));
       if (fd_count < received_fds.size()) {
+        const int descriptor_flags = fcntl(fd, F_GETFD);
+        if (descriptor_flags < 0 ||
+            fcntl(fd, F_SETFD, descriptor_flags | FD_CLOEXEC) != 0) {
+          malformed_control = true;
+        }
         received_fds[fd_count++] = fd;
       } else {
         if (fd >= 0) close(fd);
