@@ -663,6 +663,19 @@ bool ConfigureGraphicsBackendBeforeSDL() {
             "kmsdrm video driver\n");
   }
   const char* video_driver = VideoDriverChoiceName(video_driver_choice);
+  if (video_driver_choice == VideoDriverChoice::kKmsDrm) {
+    const char* require_master =
+        GetEnvNonEmpty("SDL_KMSDRM_REQUIRE_DRM_MASTER");
+    if (require_master != nullptr && std::strcmp(require_master, "0") == 0) {
+      fprintf(stderr,
+              "  [window] refusing KMSDRM presentation while "
+              "SDL_KMSDRM_REQUIRE_DRM_MASTER=0\\n");
+      return false;
+    }
+    // A visible KMSDRM backend must own DRM master. The diagnostic mode with
+    // REQUIRE_DRM_MASTER=0 is intentionally not accepted for real rendering.
+    setenv("SDL_KMSDRM_REQUIRE_DRM_MASTER", "1", 1);
+  }
   if (video_driver != nullptr) {
     // Preserve any non-empty user override.
     setenv("SDL_VIDEODRIVER", video_driver, 1);
