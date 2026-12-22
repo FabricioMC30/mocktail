@@ -20,6 +20,15 @@ affiliated with Roblox Corporation.
 > the render node. This confirms accelerated graphics initialization; it does
 > **not** yet mean Mocktail or Roblox is running on the handheld.
 
+## Project status
+
+The port is in the initial bring-up phase. The device-specific branch is
+`r36-port`; the upstream-derived runtime has not yet been modified to claim
+KMSDRM or Roblox compatibility.
+
+See the [R36 porting plan](docs/r36/PORTING_PLAN.md) for verified results,
+unknowns, and safety constraints.
+
 ## Project goals
 
 - Validate the ARM64 Mocktail runtime on the R36 Ultra.
@@ -104,6 +113,20 @@ reproduced on the actual device.
 - **Use legitimate client files:** Mocktail does not bundle Roblox. Use its
   supported client acquisition flow; do not use modified clients, executors,
   injectors, or anti-cheat bypasses.
+
+## Working on the R36 Ultra
+
+Run the read-only diagnostic script on the handheld:
+
+```bash
+bash scripts/r36_preflight.sh
+```
+
+It collects OS, memory, storage, Mali, DRM, SDL3/library, and input-device
+information. It does not install packages, change permissions, stop
+EmulationStation, open DRM devices, or modify the display.
+
+The [R36 porting plan](docs/r36/PORTING_PLAN.md) tracks the staged work.
 
 ## Upstream project
 
