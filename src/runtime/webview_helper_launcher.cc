@@ -1008,7 +1008,8 @@ bool WebViewHelperProcess::DrainFrames(
       if (errno == EAGAIN || errno == EWOULDBLOCK) return true;
       return false;
     }
-    if (message.type != WebViewFrameMessageType::kFrameReady) return false;
+    if (message.type != WebViewFrameMessageType::kFrameReady &&
+        message.type != WebViewFrameMessageType::kFrameError) return false;
     frames->push_back(std::move(message));
   }
   return true;

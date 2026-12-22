@@ -305,14 +305,16 @@ TEST(WebViewHelperLauncherTest, ExchangesFramesAndLifecycleAcksOnDescriptor199) 
   ASSERT_TRUE(WriteExecutable(
       helper,
       "#!/usr/bin/env python3\n"
-      "import array, pathlib, socket, struct, os\n"
+      "import array, pathlib, socket, struct, os, select\n"
       "s = socket.socket(fileno=199)\n"
       "r, w = os.pipe()\n"
       "header = struct.pack('<4sHHIIQQIIIIQII', b'MWFR', 1, 1, 72, 1, 17, 4, 16, 16, 0x34325241, 1, 0, 0, 0)\n"
       "packet = header + struct.pack('<II', 64, 0)\n"
       "s.sendmsg([packet], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array('i', [r]))])\n"
       "os.close(r); os.close(w)\n"
+      "assert select.select([s], [], [], 2)[0]\n"
       "rendered = s.recv(128)\n"
+      "assert select.select([s], [], [], 2)[0]\n"
       "released = s.recv(128)\n"
       "assert len(rendered) == 64 and struct.unpack_from('<H', rendered, 6)[0] == 2\n"
       "assert len(released) == 64 and struct.unpack_from('<H', released, 6)[0] == 3\n"
