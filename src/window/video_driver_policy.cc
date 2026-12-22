@@ -12,6 +12,9 @@ VideoDriverChoice ResolveVideoDriverChoice(
   if (input.has_explicit_sdl_driver) {
     return VideoDriverChoice::kSdlDefault;
   }
+  if (input.force_kmsdrm && input.has_kmsdrm_driver) {
+    return VideoDriverChoice::kKmsDrm;
+  }
   if (input.force_wayland) {
     return VideoDriverChoice::kWayland;
   }
@@ -35,6 +38,8 @@ const char* VideoDriverChoiceName(VideoDriverChoice choice) {
     case VideoDriverChoice::kX11:
     case VideoDriverChoice::kNvidiaDirectVulkanX11:
       return "x11";
+    case VideoDriverChoice::kKmsDrm:
+      return "kmsdrm";
     case VideoDriverChoice::kSdlDefault:
       return nullptr;
   }
