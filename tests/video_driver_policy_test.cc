@@ -229,6 +229,7 @@ class AngleWindowInitializationTest : public ::testing::Test {
                              "MOCKTAIL_DISABLE_AUTO_ANGLE_FALLBACK",
                              "MOCKTAIL_ENABLE_TEST_GRAPHICS_STUBS",
                              "MOCKTAIL_SOFTWARE_WINDOW_FALLBACK",
+                             "MOCKTAIL_FORCE_KMSDRM",
                              "ANGLE_DEFAULT_PLATFORM", "NODEVICE_SELECT",
                              "DISABLE_LAYER_MESA_ANTI_LAG",
                              "SDL_VIDEO_DRIVER", "SDL_VIDEODRIVER",
