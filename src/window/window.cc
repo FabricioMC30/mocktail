@@ -466,6 +466,14 @@ VideoDriverChoice ResolveConfiguredVideoDriverChoice() {
   input.has_x11_display = GetEnvNonEmpty("DISPLAY") != nullptr;
   input.uses_direct_vulkan = ShouldUseNativeVulkanBackend();
   input.has_nvidia_kernel_driver = HasNvidiaKernelDriver();
+  input.force_kmsdrm = IsEnabledEnv("MOCKTAIL_FORCE_KMSDRM");
+  for (int index = 0; index < SDL_GetNumVideoDrivers(); ++index) {
+    const char* driver = SDL_GetVideoDriver(index);
+    if (driver != nullptr && std::strcmp(driver, "kmsdrm") == 0) {
+      input.has_kmsdrm_driver = true;
+      break;
+    }
+  }
   return ResolveVideoDriverChoice(input);
 }
 
@@ -648,6 +656,12 @@ bool ConfigureGraphicsBackendBeforeSDL() {
 
   const VideoDriverChoice video_driver_choice =
       ResolveConfiguredVideoDriverChoice();
+  if (IsEnabledEnv("MOCKTAIL_FORCE_KMSDRM") &&
+      video_driver_choice != VideoDriverChoice::kKmsDrm) {
+    fprintf(stderr,
+            "  [window] MOCKTAIL_FORCE_KMSDRM requested, but SDL has no "
+            "kmsdrm video driver\\n");
+  }
   const char* video_driver = VideoDriverChoiceName(video_driver_choice);
   if (video_driver != nullptr) {
     // Preserve any non-empty user override.
@@ -815,6 +829,14 @@ void* QueryNativeWindowHandle() {
       props, SDL_PROP_WINDOW_WAYLAND_EGL_WINDOW_POINTER, nullptr);
   if (wl_egl_win != nullptr) {
     return wl_egl_win;
+  }
+
+  const char* video_driver = SDL_GetCurrentVideoDriver();
+  if (StringEquals(video_driver, "kmsdrm")) {
+    // KMSDRM exposes DRM FD and GBM device, but no public EGLNativeWindowType.
+    // SDL owns its GBM surface and EGLSurface. This pointer is only a stable
+    // lifecycle token; never pass it to eglCreateWindowSurface.
+    return g_state.sdl_window;
   }
 
   // Direct Vulkan uses SDL_Window as its stable native identity.
@@ -1428,6 +1450,45 @@ bool Init(int width, int height, const char* title) {
       return false;
     }
     return CreateSoftwareWaitingWindow(width, height, title);
+  }
+  const char* active_video_driver = SDL_GetCurrentVideoDriver();
+  if (StringEquals(active_video_driver, "kmsdrm")) {
+    const SDL_PropertiesID properties =
+        SDL_GetWindowProperties(g_state.sdl_window);
+    const Sint64 drm_fd = SDL_GetNumberProperty(
+        properties, SDL_PROP_WINDOW_KMSDRM_DRM_FD_NUMBER, -1);
+    void* gbm_device = SDL_GetPointerProperty(
+        properties, SDL_PROP_WINDOW_KMSDRM_GBM_DEVICE_POINTER, nullptr);
+    using GlGetString = const unsigned char* (*)(unsigned int);
+    const auto gl_get_string = reinterpret_cast<GlGetString>(
+        SDL_GL_GetProcAddress("glGetString"));
+    const auto gl_string = [gl_get_string](unsigned int name) -> const char* {
+      if (gl_get_string == nullptr) return "(unavailable)";
+      const unsigned char* value = gl_get_string(name);
+      return value != nullptr ? reinterpret_cast<const char*>(value)
+                              : "(unavailable)";
+    };
+    fprintf(stderr,
+            "  [window][KMSDRM] SDL-owned GBM/EGL resources fd=%lld gbm=%p\\n",
+            static_cast<long long>(drm_fd), gbm_device);
+    fprintf(stderr,
+            "  [window][KMSDRM] GL_VENDOR=%s GL_RENDERER=%s GL_VERSION=%s\\n",
+            gl_string(0x1F00), gl_string(0x1F01), gl_string(0x1F02));
+    if (drm_fd < 0 || gbm_device == nullptr) {
+      fprintf(stderr,
+              "  [window][KMSDRM] SDL DRM/GBM properties missing; "
+              "refusing incomplete KMSDRM initialization\\n");
+      SDL_GL_MakeCurrent(g_state.sdl_window, nullptr);
+      SDL_GL_DestroyContext(sdl_context);
+      SDL_DestroyWindow(g_state.sdl_window);
+      g_state.sdl_window = nullptr;
+      g_state.egl_display = nullptr;
+      g_state.egl_config = nullptr;
+      g_state.egl_surface = nullptr;
+      g_state.egl_context = nullptr;
+      SDL_Quit();
+      return false;
+    }
   }
   fprintf(stderr, "  [window] EGL context and surface initialized via SDL3\n");
   if (WindowTraceEnabled()) {
