@@ -156,6 +156,15 @@ if(BUILD_TESTING AND TARGET GTest::gtest_main)
   add_executable(platform_graphics_foundation_test
     ${MOCKTAIL_PLATFORM_GRAPHICS_ROOT}/tests/platform_graphics_foundation_test.cc
   )
+  add_executable(r36_native_window_descriptor_test
+    ${MOCKTAIL_PLATFORM_GRAPHICS_ROOT}/tests/r36_native_window_descriptor_test.cc
+  )
+  target_include_directories(r36_native_window_descriptor_test PRIVATE
+    ${MOCKTAIL_PLATFORM_GRAPHICS_ROOT}/include
+  )
+  target_link_libraries(r36_native_window_descriptor_test PRIVATE
+    GTest::gtest_main
+  )
   add_executable(display_refresh_capabilities_test
     ${MOCKTAIL_PLATFORM_GRAPHICS_ROOT}/tests/display_refresh_capabilities_test.cc
   )
@@ -186,6 +195,7 @@ if(BUILD_TESTING AND TARGET GTest::gtest_main)
   gtest_discover_tests(gles_text_overlay_compositor_test)
   gtest_discover_tests(bionic_egl_bridge_test)
   gtest_discover_tests(platform_graphics_foundation_test)
+  gtest_discover_tests(r36_native_window_descriptor_test)
   gtest_discover_tests(display_refresh_capabilities_test)
   gtest_discover_tests(present_mode_policy_test)
   gtest_discover_tests(vulkan_swapchain_policy_test)
