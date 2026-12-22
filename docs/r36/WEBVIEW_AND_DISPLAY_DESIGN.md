@@ -1,31 +1,18 @@
 # WebView and display architecture for R36
 
-Status: design only. WPE backend is NOT implemented.
+Status: design only; WPE backend and DMA-BUF frame IPC are not implemented.
 
-## Engine candidate
-Use stable WPE WebKit 2.54.5, not 2.55 development. WPEPlatform is the embedded integration layer and avoids requiring GTK4. ArkOS has GLib 2.62.4; WPE 2.48+ requires GLib >=2.70. Therefore build private GLib/GObject/GIO >=2.70 and WPE for ARM64 against glibc 2.30. Keep the stack private to the helper with relative RPATH. Preserve TLS and sandbox.
+The selected design is a custom WPEPlatform logical surface inside the existing WebView helper. It sends WPE DMA-BUF frames to the parent Mocktail process over a separate SCM_RIGHTS frame socket. The parent imports and composites those frames in its existing SDL/EGL render thread immediately before SDL_GL_SwapWindow. WPE never opens a physical output or takes DRM master; SDL remains the only display owner.
 
-## Preserve Mocktail IPC
-Keep the existing SOCK_SEQPACKET contract, MOCKTAIL-WEBVIEW 1, fd 198, operations LoadUrl, SetTitle, SetVisible, EvaluateJavaScript, Close, SetBackNavigationDisabled, SetShowDomainAsTitle, SetRobloxCookie, ClearRobloxCookie, RetainPersistentRobloxCookie, and events Ready, ExecuteRoblox, RobloxWKHybrid, RobloxCookie.
+Keep the existing control/event protocol on fd 198 unchanged. The proposed frame channel is separate (fd 199) and uses FRAME_READY, FRAME_RELEASE and FRAME_ERROR packets with bounded in-flight frames, frame generations, validated plane metadata and GPU-completion acknowledgements.
 
-Use WPE WebKitWebView, WebKitNetworkSession/CookieManager, WebsiteDataManager and UserContentManager. Reuse webview_helper_policy.cc, ParseCaptchaEvent and BuildCallbackScript. Validate Roblox origin before exposing privileged JS bridges. Keep .ROBLOSECURITY Secure/HttpOnly and out of argv/logs.
+The parent must route input through the existing PlatformEventObserver owner rather than registering a competing observer. The WebKit helper must continue to preserve secure Roblox cookies, origin-checked JavaScript bridges, CAPTCHA callbacks, BrowserService and popup behavior.
 
-## Display ownership
-WPEPlatform DRM/KMS and SDL KMSDRM both need display ownership. A separate WPE DRM helper cannot simply overlay the running game.
+WPE 2.54.5 requires a private GLib/GObject/GIO >=2.70 stack because ArkOS has GLib 2.62.4. Build that private stack for ARM64/glibc 2.30 and expose it only to the helper.
 
-Preferred design: integrate WPE buffers into Mocktail's existing renderer/compositor, importing DMA-BUF when supported and synchronizing fences, formats, buffer lifetime and input. SHM is diagnostic fallback only.
+See WPE_CUSTOM_PLATFORM_IMPLEMENTATION.md for the implementation sequence, IPC contract and acceptance tests.
 
-Alternative prototype: pause client, destroy/release SDL/EGL and DRM master, run WPE DRM, close it, recreate SDL/EGL and resume. Not accepted until surface recreation and BrowserService work. Never run WPE DRM concurrently with SDL KMSDRM.
-
-## EmulationStation
-Ports launcher must request clean frontend exit, wait for DRM master release, run Mocktail, release EGL/DRM on every exit/signal/timeout, explicitly restart EmulationStation and verify display recovery. The observed service has Restart=on-failure; normal stop does not guarantee restart. Do not use killall or the experimental watchdog.
-
-## Acceptance
-- WPE ARM64 loads using private libs with glibc <=2.30 and sandbox active.
-- Roblox login and valid TLS work.
-- Secure cookie persistence works.
-- executeRoblox and RobloxWKHybrid bridges work.
-- CAPTCHA and BrowserService open/mutate/close work.
-- Untrusted origins never receive privileged bridges.
-- WebView coexists with game without competing for DRM master.
-- Peak memory is measured with client and browser together.
+Official references:
+- https://wpewebkit.org/blog/2026-10-06-wpe-platform.html
+- https://docs.webkit.org/Ports/WebKitGTK%20and%20WPE%20WebKit/Graphics.html
+- https://github.com/neodesys/blog-the-wpe-platform-api/tree/v1.0

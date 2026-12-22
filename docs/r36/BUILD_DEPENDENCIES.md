@@ -62,3 +62,8 @@ R36_SYSROOT="$PWD/sysroot" bash scripts/r36_build_preflight.sh
 ~~~
 
 No ejecutes el build principal hasta que el preflight pase. La compatibilidad debe comprobarse también mediante CMake/link y en la consola.
+
+
+## Initial SDL3_ttf footprint profile
+
+The host-side SDL SDK preparation script builds SDL3_ttf 3.2.2 with vendored FreeType. Optional HarfBuzz shaping and PlutoSVG color-emoji rendering are disabled for the first low-footprint R36 profile. Basic UI text is the target; complex-script shaping and SVG color emoji are not claimed. Reconsider these features only after memory and text-rendering measurements on the device.

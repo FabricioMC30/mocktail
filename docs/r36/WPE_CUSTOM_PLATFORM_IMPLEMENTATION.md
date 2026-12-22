@@ -1,0 +1,88 @@
+# WPEPlatform custom integration plan for Mocktail-R36
+
+Status: architecture defined, implementation pending. This is not a working WebView backend.
+
+## Why the current helper must change
+
+The existing helper is a GTK4/WebKitGTK program. Replacing its window with WPE's built-in DRM platform would take over the physical output, while SDL KMSDRM already owns the R36 display during gameplay.
+
+WPEPlatform allows an out-of-tree implementation to subclass WPEDisplay, WPEToplevel and WPEView and link those classes directly into an application/helper. The WPEView receives each WPEBuffer from WebKit and the implementation chooses how to present it.
+
+References:
+- Official WPEPlatform overview: https://wpewebkit.org/blog/2026-10-06-wpe-platform.html
+- Official WPE graphics/buffer lifecycle: https://docs.webkit.org/Ports/WebKitGTK%20and%20WPE%20WebKit/Graphics.html
+- MIT-licensed API reference: https://github.com/neodesys/blog-the-wpe-platform-api/tree/v1.0
+
+Do not reuse the GLFW window or its physical swap path: Mocktail must retain a single display owner.
+
+## Selected design: logical WPE surface plus DMA-BUF IPC
+
+Keep mocktail_webview_helper as a separate child process. It remains responsible for WebKit, the web process, cookies, TLS, JavaScript bridges and CAPTCHA/BrowserService behavior. Replace GTK window presentation with a custom WPEPlatform backend whose toplevel is logical only and never opens a display output.
+
+The custom WPEDisplay connects to a private GBM/EGL context backed by the R36 Mali render device. It must not perform a modeset, page flip, scanout or DRM-master operation. The custom WPEView receives rendered WPEBuffer frames and forwards their DMA-BUF descriptors to the parent Mocktail process.
+
+The parent process already owns the SDL EGL context and calls its GLES text overlay compositor immediately before SDL_GL_SwapWindow. Extend that render path with a WebView overlay compositor that imports received DMA-BUF as EGLImage/GL texture and draws into the existing SDL backbuffer. WPE produces buffers; SDL remains the only process presenting to the physical display.
+
+If DMA-BUF import is unavailable on the Mali stack, allow a bounded SHM copy path for diagnostics only. Do not assume CPU copies at 60 FPS will meet the RK3326 performance budget.
+
+## IPC extension
+
+Preserve the existing control/event contract on fd 198 (MOCKTAIL-WEBVIEW 1). Do not overload it with frame traffic.
+
+Add a separate frame socketpair (proposed child descriptor fd 199):
+- FRAME_READY: frame sequence, logical surface generation, dimensions, DRM pixel format, plane count, per-plane stride/offset, modifier and synchronization metadata; pass plane FDs using SCM_RIGHTS.
+- FRAME_RELEASE: parent acknowledgement after the render thread has completed sampling the buffer.
+- FRAME_ERROR: bounded status for invalid format, import failure or stale generation.
+
+The helper retains each WPEBuffer until its frame id is acknowledged. The acknowledgement is marshalled back to the helper's GLib main context before the WPE buffer is marked rendered/released. The parent must receive actual FDs via SCM_RIGHTS; a descriptor number from the other process is never a valid local descriptor.
+
+Bound in-flight frames to two or three initially. If the queue is full, replace/drop superseded frames and release them correctly. Validate packet length, generation, plane count (maximum four), dimensions, strides, offsets, modifier and ancillary FD count. Start only with ARGB8888/XRGB8888 formats and modifiers proven by the R36 EGL/GBM probe.
+
+Honor synchronization guarantees exposed by the selected WPE API and DMA-BUF/EGL path. The parent sends FRAME_RELEASE only when GPU sampling is complete. Prefer EGL/GL sync objects and delayed acknowledgement; avoid glFinish on every frame.
+
+## Input routing
+
+SDL events currently flow through one PlatformEventObserverGate owned by RobloxWindowInputRuntime. WPE must not register a second competing observer.
+
+Extend the existing owner/routing boundary so:
+- with no visible browser surface, PlatformEvent follows the current Roblox path unchanged;
+- while a WebView is visible, touch, pointer, keyboard and appropriate controller navigation are routed to WPEView using wpe_view_event;
+- only events owned by the browser are consumed;
+- pointer/touch coordinates are mapped to WPE surface dimensions;
+- key/button down/up/cancel pairs remain balanced;
+- when the browser closes or fails, input ownership returns to Roblox immediately.
+
+Support multiple logical views/popups with a generation id so late frames/events from a closed surface cannot reach a later login attempt.
+
+## WebKit behavior to preserve
+
+Port the existing helper logic rather than recreating a minimal browser. Preserve:
+- WebKitNetworkSession and persistent WebsiteDataManager storage.
+- Secure, HttpOnly .ROBLOSECURITY cookie set, clear, retain and capture.
+- WebKitUserContentManager handlers executeRoblox, RobloxWKHybrid and mocktailRobloxBridge.
+- Origin restrictions before accepting privileged bridge messages.
+- ParseCaptchaEvent, BuildCallbackScript and the cookie policy in webview_helper_policy.cc.
+- BrowserService open/close/configure/execute JavaScript.
+- popup/related views, navigation policy, TLS errors and web-process termination handling.
+
+The helper's retry banner and toolbar are GTK-only; replace them with a small WPE-compatible presentation/state UI.
+
+## Build requirements
+
+- WPE WebKit 2.54.5 stable.
+- WPEPlatform modules wpe-webkit-2.0 and wpe-platform-2.0.
+- Private GLib/GObject/GIO >=2.70, built ARM64 against glibc 2.30.
+- WPE/JavaScriptCore/WebKit dependencies built against the same target sysroot.
+- GBM/EGL/GLES headers and runtime libraries compatible with the R36 Mali stack.
+- The WebView helper stays sandboxed and uses the private library path only in that child process.
+
+## Implementation sequence
+
+1. Build a minimal WPE helper that loads a test HTTPS page using a custom WPEPlatform logical toplevel and render-node-only EGL.
+2. Add frame IPC and show one test page through the existing SDL GLES overlay path. Validate format/modifier import, buffer lifetime, synchronization and queue bounds.
+3. Add keyboard/touch event forwarding and close/reopen generation handling.
+4. Port WebKit session, secure cookie and existing bridge/policy behavior from mocktail_webview_helper.cc.
+5. Validate login, CAPTCHA, BrowserService, multiple views and real Roblox flows.
+6. Measure frame time, memory, CPU/GPU load, thermals and stability with a running experience.
+
+Do not implement WPE DRM presentation in parallel with SDL KMSDRM. Do not build the Ports installer until display and WebView failure paths are recoverable.
