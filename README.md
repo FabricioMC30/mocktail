@@ -1,194 +1,126 @@
-# Mocktail
+# Mocktail-R36
 
-[![CI](https://github.com/komaruworld/mocktail/actions/workflows/ci.yml/badge.svg)](https://github.com/komaruworld/mocktail/actions/workflows/ci.yml)
-[![Stars](https://img.shields.io/github/stars/komaruworld/mocktail?style=flat&logo=github)](https://github.com/komaruworld/mocktail/stargazers)
-[![Downloads](https://img.shields.io/github/downloads/komaruworld/mocktail/total?logo=github)](https://github.com/komaruworld/mocktail/releases/latest)
+[![Upstream](https://img.shields.io/badge/upstream-komaruworld%2Fmocktail-blue)](https://github.com/komaruworld/mocktail)
+[![Platform](https://img.shields.io/badge/target-R36%20Ultra-orange)](#hardware-target)
+[![Architecture](https://img.shields.io/badge/architecture-ARM64-green)](#hardware-target)
+[![Status](https://img.shields.io/badge/status-experimental-yellow)](#project-status)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Discord](https://img.shields.io/discord/1543955607869063269?label=discord)](https://discord.gg/rhgpfcmFSD)
 
-Mocktail runs the Android `x86_64` Roblox client on Linux and has experimental
-`aarch64` builds for the Android `arm64-v8a` client. It also runs in a Linux
-userspace hosted by FreeBSD's Linuxulator. Mocktail provides the Android ABI
-and JNI pieces the client expects, then connects them to SDL3 and Vulkan or
-OpenGL on the Linux side.
+**Mocktail-R36** is an experimental device-adaptation project based on
+[Mocktail](https://github.com/komaruworld/mocktail). Its goal is to investigate
+whether the Android ARM64 Roblox client can run on the **R36 Ultra handheld
+running ArkOS**.
 
-Mocktail is an independent community project. It is not affiliated with Roblox
-Corporation or VinegarHQ and does not distribute the Roblox client.
+This repository focuses on device-specific compatibility, graphics, input,
+and performance research. It is not an official Roblox product and is not
+affiliated with Roblox Corporation.
 
-## How it works
+> **Current status:** the R36 Ultra's Mali graphics stack has been initialized
+> successfully through GBM/EGL, and an OpenGL ES 3.2 context has been created on
+> the render node. This confirms accelerated graphics initialization; it does
+> **not** yet mean Mocktail or Roblox is running on the handheld.
 
-```
-Roblox APK -> signature and ABI checks -> Bionic + JNI -> SDL3 + Vulkan/OpenGL
-```
+## Project goals
 
-The APK is checked before any native code is loaded. It is downloaded on first
-launch and is not bundled with Mocktail. The last working copy is kept in case
-an update fails.
+- Validate the ARM64 Mocktail runtime on the R36 Ultra.
+- Adapt the graphics path to the device's ArkOS/Linux environment.
+- Investigate SDL3 display and input support without disrupting ArkOS or
+  EmulationStation.
+- Verify Android ARM64 Roblox client startup and compatibility.
+- Measure rendering performance, memory use, stability, and thermal behavior.
+- Keep device changes reversible; avoid replacing system graphics libraries
+  or modifying boot configuration.
 
-## Install with Flatpak
+## Hardware target
 
-Install the stable release from Flathub:
+| Component | Detected / known configuration |
+| --- | --- |
+| Handheld | R36 Ultra |
+| SoC | Rockchip RK3326 |
+| CPU architecture | AArch64 (ARM64) |
+| GPU | ARM Mali-G31 (Bifrost) |
+| Graphics driver | Mali DDK g29p1-12eac0 |
+| Display | 720 × 720, DSI-1 |
+| Memory | Approximately 1 GB |
+| Operating system | ArkOS4Clone |
+| Base userspace | Ubuntu 19.10 (Eoan) |
+| Kernel | Linux 5.10.252-arkos4clone |
 
-```bash
-flatpak install flathub space.bigrat.mocktail
-flatpak run space.bigrat.mocktail
-```
+Hardware details are based on diagnostics collected from the target handheld
+and may be refined as testing continues.
 
-Nightly builds are produced automatically from the latest `main` branch:
+## Verified graphics capabilities
 
-```bash
-flatpak install --user https://mocktail.bigrat.space/mocktail.flatpakref
-flatpak run space.bigrat.mocktail
-```
+The following checks have been completed directly on the R36 Ultra:
 
-## Install from the AUR
+| Test | Result |
+| --- | --- |
+| ARM64 userspace | Passed |
+| Mali-G31 kernel driver detected | Passed |
+| Mali userspace library loaded | Passed |
+| GBM device created from `/dev/dri/renderD128` | Passed |
+| EGL initialized through GBM | Passed |
+| OpenGL ES 3 context created | Passed |
+| OpenGL ES 3.2 renderer identified as Mali-G31 | Passed |
+| Basic GL error check | `0x0` |
+| Vulkan rendering | Not yet tested |
+| Mocktail startup on the handheld | Not yet tested |
+| Roblox gameplay | Not yet tested |
 
-Arch Linux users can install either the pinned source release (`mocktail`) or
-the current development version (`mocktail-git`) with an AUR helper:
+The graphics test uses a GBM/EGL pbuffer on the render node. It does not take
+DRM master, change the display mode, or replace the framebuffer used by
+EmulationStation.
 
-```bash
-paru -S mocktail-git
-# or
-yay -S mocktail-git
-```
+## Compatibility approach
 
-Use `mocktail` instead of `mocktail-git` to build the pinned release from
-source, or install the stable prebuilt package with `paru -S mocktail-bin` or
-`yay -S mocktail-bin`.
+Mocktail provides Android ABI and JNI compatibility for the Android Roblox
+client and connects it to Linux graphics and input components. Upstream
+Mocktail offers experimental AArch64 builds for the Android `arm64-v8a`
+client.
 
-## Install with DNF
+The R36 Ultra is more constrained than a typical Linux desktop. ArkOS currently
+runs without a conventional desktop session in this setup. Adaptation work
+must therefore establish:
 
-Fedora 44 users can install either the stable `mocktail` package or the
-`mocktail-nightly` package built from `main`:
+1. Whether the ARM64 release starts with the libraries available on ArkOS.
+2. Whether SDL3 can use the handheld's display and input stack.
+3. Whether a safe display path is possible while respecting DRM ownership.
+4. Whether the Roblox client can initialize and render on the Mali-G31.
+5. Whether the device's memory and CPU/GPU performance are sufficient.
 
-```bash
-sudo curl -fsSL https://mocktail.bigrat.space/rpm/mocktail.repo \
-  -o /etc/yum.repos.d/mocktail.repo
-sudo dnf install mocktail
-# or
-sudo dnf install mocktail-nightly
-```
+No compatibility or performance result will be claimed until it has been
+reproduced on the actual device.
 
-## Install with APT
+## Development principles
 
-Ubuntu 26.04 users can install either the stable `mocktail` package or the
-`mocktail-nightly` package built from `main`:
+- **Preserve ArkOS:** do not replace the system image or update core system
+  libraries as a shortcut.
+- **Protect the active display:** do not seize DRM master or change KMS modes
+  while EmulationStation is using the display.
+- **Prefer isolated tests:** use the DRM render node and off-screen rendering
+  where possible.
+- **Make reversible changes:** keep experimental files separate from the
+  system installation and document configuration changes.
+- **Use legitimate client files:** Mocktail does not bundle Roblox. Use its
+  supported client acquisition flow; do not use modified clients, executors,
+  injectors, or anti-cheat bypasses.
 
-```bash
-sudo install -d -m 0755 /etc/apt/keyrings
-sudo curl -fsSL https://mocktail.bigrat.space/mocktail-packages.gpg \
-  -o /etc/apt/keyrings/mocktail.gpg
-echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/mocktail.gpg] https://mocktail.bigrat.space/apt mocktail main" | \
-  sudo tee /etc/apt/sources.list.d/mocktail.list >/dev/null
-sudo apt update
-sudo apt install mocktail
-# or
-sudo apt install mocktail-nightly
-```
+## Upstream project
 
-## Direct downloads
+This repository is a device-focused fork of
+[komaruworld/mocktail](https://github.com/komaruworld/mocktail). The upstream
+implementation, documentation, release history, and licensing remain the
+source of truth for the underlying compatibility layer.
 
-Direct AppImage, DEB, and RPM downloads are available from the
-[Website](https://mocktail.bigrat.space/) and
-[GitHub Releases](https://github.com/komaruworld/mocktail/releases).
+- [Upstream source](https://github.com/komaruworld/mocktail)
+- [Upstream releases](https://github.com/komaruworld/mocktail/releases)
+- [Upstream documentation](https://github.com/komaruworld/mocktail#readme)
 
-<details>
-<summary>Screenshots</summary>
-
-![Roblox home in Mocktail](assets/screenshots/flatpak-home.png)
-
-![Roblox gameplay in Mocktail](assets/screenshots/flatpak-gameplay-tower.png)
-
-![Roblox experience in Mocktail](assets/screenshots/flatpak-gameplay-lobby.png)
-
-</details>
-
-## FFlag overrides
-
-Put a JSON object in `$XDG_CONFIG_HOME/mocktail/fflags.json` (usually
-`~/.config/mocktail/fflags.json`). Mocktail applies it on the next launch.
-
-PC profiles use the legacy Charts page by default to avoid the blank screen
-caused by `Color3` errors in the newer SDUI page. An explicit
-`FFlagLuaAppChartsAppPage` override takes precedence over this default.
-
-```json
-{
-  "FFlagExample": "True",
-  "DFIntExample": "120"
-}
-```
-## FAQ
-
-To see the most Frequently Asked Question go check [FAQ.md](FAQ.md)
-
-
-## Building
-
-Linux `x86_64` is supported. Linux `aarch64` builds are available, with Roblox
-runtime validation still experimental. FreeBSD 15.1 Linuxulator support is
-experimental and has been tested with an `x86_64` Fedora 44 userspace. On
-FreeBSD, Mocktail runs inside Linuxulator; it is not a native FreeBSD binary.
-Building requires CMake 3.20+, Git, pkg-config, LLD, binutils, a C++17
-compiler, SDL 3.4+, SDL3_ttf,
-Vulkan, EGL, libplacebo, fontconfig, libcurl, OpenSSL, libelf, libyaml, minizip,
-Capstone 5, utf8proc, nlohmann/json, GTK4, libadwaita 1.6+, and WebKitGTK 6.0.
-Optional: libsecret.
-
-See the [FreeBSD Guide](packaging/freebsd/README.md) for setup and launch instructions.
-
-<details>
-<summary>Ubuntu 26.04+</summary>
-
-```bash
-sudo apt update
-sudo apt install build-essential cmake git ninja-build pkg-config lld \
-  libsdl3-dev libsdl3-ttf-dev libcurl4-openssl-dev libssl-dev \
-  nlohmann-json3-dev libyaml-dev libelf-dev libminizip-dev \
-  libcapstone-dev libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev libsecret-1-dev \
-  libutf8proc-dev libfontconfig1-dev libegl-dev libvulkan-dev \
-  libplacebo-dev libpng-dev zlib1g-dev
-```
-</details>
-
-<details>
-<summary>Arch Linux</summary>
-
-```bash
-sudo pacman -S --needed base-devel cmake git ninja pkgconf lld sdl3 sdl3_ttf \
-  curl openssl nlohmann-json libyaml libelf minizip capstone gtk4 \
-  libadwaita libsecret webkitgtk-6.0 libutf8proc fontconfig libglvnd \
-  libplacebo vulkan-headers vulkan-icd-loader zlib
-```
-</details>
-
-<details>
-<summary>Fedora 44+</summary>
-
-```bash
-sudo dnf install gcc-c++ cmake git ninja-build pkgconf-pkg-config lld \
-  SDL3-devel SDL3_ttf-devel libcurl-devel openssl-devel \
-  nlohmann-json-devel libyaml-devel elfutils-libelf-devel minizip-ng-compat-devel \
-  capstone-devel gtk4-devel libadwaita-devel webkitgtk6.0-devel libsecret-devel \
-  utf8proc-devel fontconfig-devel libglvnd-devel vulkan-headers \
-  vulkan-loader-devel libplacebo-devel zlib-ng-compat-devel
-```
-</details>
-
-```bash
-git clone --recurse-submodules https://github.com/komaruworld/mocktail.git
-cd mocktail
-make build
-./build/mocktail
-```
+AArch64 support in upstream Mocktail is experimental. The existence of an
+ARM64 build does not guarantee compatibility with the RK3326, Mali-G31, or
+ArkOS environment.
 
 ## License
 
-[Apache License 2.0](LICENSE). Third-party components keep their own licenses.
-
-## Support
-
-You can support the project by giving it a star or with cryptocurrency:
-
-- USDT (TON): `UQCi6Yzcc9cOctoij6n_r1K90-OdVxAT0D_xo2UzGKkQaJDY`
-- USDT (TRC20): `TNPMG9Vig2xiuo2r1QqnXRChPH7Vu28Jmx`
+This project retains the upstream [Apache License 2.0](LICENSE). Third-party
+components remain subject to their respective licenses.
