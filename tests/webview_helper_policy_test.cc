@@ -201,45 +201,44 @@ TEST(WebViewHelperPolicyTest, ParsesOnlyTypedCaptchaNavigationEvents) {
 }
 
 TEST(WebViewHelperPolicyTest, AcceptsBothSoberHybridMessageShapes) {
-  JavaScriptContext context;
-  JSCValue* execute_roblox = Evaluate(context.get(), R"JS(({
-    moduleID: "Navigation",
-    functionName: "navigateToFeature",
-    params: {params: {feature: "CaptchaShown"}},
-    callbackID: "execute-callback"
-  }))JS");
-  ASSERT_NE(execute_roblox, nullptr);
+  const std::string execute_roblox = R"JSON({
+    "moduleID":"Navigation",
+    "functionName":"navigateToFeature",
+    "params":{"params":{"feature":"CaptchaShown"}},
+    "callbackID":"execute-callback"
+  })JSON";
   std::string command;
   EXPECT_TRUE(ExtractExecuteRobloxCommand(execute_roblox, &command));
-  g_object_unref(execute_roblox);
   CaptchaEvent event;
   EXPECT_TRUE(ParseCaptchaEvent(command, &event));
   EXPECT_EQ(event.type, CaptchaEventType::kShown);
   EXPECT_EQ(event.callback_id, "execute-callback");
 
-  JSCValue* wk_hybrid = Evaluate(context.get(), R"JS(({
-    command: JSON.stringify({
-      moduleID: "Navigation",
-      functionName: "navigateToFeature",
-      params: {params: {feature: "CaptchaSuccess"}},
-      callbackID: "wk-callback"
-    })
-  }))JS");
-  ASSERT_NE(wk_hybrid, nullptr);
+  const std::string wk_hybrid = R"JSON({"command":"{\"moduleID\":\"Navigation\",\"functionName\":\"navigateToFeature\",\"params\":{\"params\":{\"feature\":\"CaptchaSuccess\"}},\"callbackID\":\"wk-callback\"}"})JSON";
   command.clear();
   EXPECT_TRUE(ExtractRobloxWkHybridCommand(wk_hybrid, &command));
-  g_object_unref(wk_hybrid);
   EXPECT_TRUE(ParseCaptchaEvent(command, &event));
   EXPECT_EQ(event.type, CaptchaEventType::kSuccess);
   EXPECT_EQ(event.callback_id, "wk-callback");
 
-  JSCValue* oversized =
-      Evaluate(context.get(), "({command: 'a'.repeat(65537)})");
-  ASSERT_NE(oversized, nullptr);
-  EXPECT_FALSE(ExtractRobloxWkHybridCommand(oversized, &command));
-  g_object_unref(oversized);
-}
+  for (std::string_view rejected : {"", "[]", "null", "{not-json}",
+                                    R"({"command":42})",
+                                    R"({"other":"value"})"}) {
+    EXPECT_FALSE(ExtractExecuteRobloxCommand(rejected, &command))
+        << rejected;
+  }
+  EXPECT_FALSE(ExtractRobloxWkHybridCommand("[]", &command));
+  EXPECT_FALSE(ExtractRobloxWkHybridCommand(R"({"command":42})", &command));
+  EXPECT_FALSE(ExtractRobloxWkHybridCommand(R"({"other":"value"})", &command));
+  EXPECT_FALSE(ExtractRobloxWkHybridCommand(R"({"command":""})", &command));
 
+  const std::string oversized_json =
+      R"({"payload":")" + std::string(65530, 'a') + R"("})";
+  EXPECT_FALSE(ExtractExecuteRobloxCommand(oversized_json, &command));
+  const std::string oversized_envelope =
+      R"({"command":")" + std::string(65537, 'a') + R"("})";
+  EXPECT_FALSE(ExtractRobloxWkHybridCommand(oversized_envelope, &command));
+}
 TEST(WebViewHelperPolicyTest, InstallsExactAndroidBridgeAtDocumentStart) {
   JavaScriptContext context;
   EvaluateForSideEffects(context.get(), R"JS(
