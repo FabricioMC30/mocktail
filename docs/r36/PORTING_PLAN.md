@@ -35,21 +35,22 @@ El diagnóstico previo se ejecutó como el usuario `ark`. Los archivos debugfs d
 - Estas pruebas no tomaron el control maestro de DRM ni cambiaron la pantalla activa.
 - Anteriormente se observó que EmulationStation mantenía el control maestro de DRM en `/dev/dri/card0`.
 
-## Resultados del último diagnóstico
+## Resultados de SDL3 en la R36 Ultra
 
-- SDL3 está instalada, pero todavía no se había confirmado su versión exacta ni los controladores de vídeo compilados (incluido KMSDRM). La presencia de la biblioteca por sí sola no demuestra que KMSDRM esté disponible.
-- Existen cuatro nodos de eventos de entrada. Todavía no se han identificado sus nombres, capacidades ni asignaciones en SDL.
-- Existe `libvulkan.so.1`, pero no se ha verificado el funcionamiento del ICD de Vulkan ni el renderizado Vulkan real en Mali.
-- El estado debugfs de DRM no estuvo disponible para el proceso de diagnóstico sin privilegios.
-- Mantener las descargas grandes y los archivos de compilación en `/roms`; el sistema de archivos raíz solo tiene 1.9 GiB libres.
-- En el momento del diagnóstico había aproximadamente 653 MiB de RAM disponibles. Es una limitación importante: medir el uso máximo de memoria antes de iniciar el cliente Android.
+- SDL3 3.4.20 está instalada.
+- Los controladores de vídeo compilados incluyen `kmsdrm`, `offscreen`, `dummy` y `evdev`.
+- SDL3 creó una ventana virtual de 720 × 720 usando `offscreen` sin solicitar OpenGL.
+- La creación de una ventana OpenGL con `offscreen` falló porque el EGL de Mali no expone `EGL_EXT_device_enumeration` (`eglQueryDevicesEXT`). Esto no invalida la prueba independiente EGL/GBM/Mali que sí funcionó.
+- SDL3 inicializó el controlador `kmsdrm` con `SDL_KMSDRM_REQUIRE_DRM_MASTER=0`, sin crear una ventana ni un contexto gráfico. Esta prueba solo valida la inicialización del controlador; no valida creación de ventana ni presentación.
+- El mando principal aparece como `GO-Super Gamepad` en `/dev/input/event3`; los botones integrados aparecen como `rg351-keys` en `event1`. El mapeo completo de botones aún debe verificarse.
 
 ## Capacidades aún no verificadas
 
-- Versión exacta de SDL3 y controladores de vídeo compilados.
 - Creación de una ventana SDL3 mediante KMSDRM en este kernel y dispositivo.
+- Validez y ciclo de vida de las propiedades KMSDRM/GBM obtenidas de una ventana SDL real.
 - Transferencia segura y exclusiva del control de pantalla desde EmulationStation.
-- Correspondencia entre los cuatro nodos de entrada y los controles de la consola.
+- Compatibilidad del backend ANGLE con la ruta EGL/GBM de Mali.
+- Correspondencia entre los nodos de entrada y las asignaciones de controles que necesita Roblox.
 - Funcionamiento del cargador Vulkan y del ICD Vulkan de Mali.
 - Inicio de Mocktail; inicio de Roblox, inicio de sesión o partidas.
 - Frecuencia de cuadros, latencia de entrada, audio, comportamiento térmico y estabilidad prolongada.
@@ -66,23 +67,29 @@ Ejecutar `bash scripts/r36_preflight.sh`. Es un script de solo lectura: no insta
 
 Ejecutar `python3 scripts/r36_sdl_probe.py`. Consulta los metadatos de versión de SDL y la lista de controladores de vídeo compilados. Deliberadamente no llama a `SDL_Init`, no inicializa vídeo ni entrada y no accede a dispositivos DRM, framebuffer o entrada.
 
-### 3. Establecer la ruta de pantalla de SDL3
+### 3. Reconocer KMSDRM como ventana nativa
 
-Si KMSDRM está disponible, inspeccionar sus requisitos antes de realizar cualquier prueba de pantalla. El adaptador de plataforma actual de Mocktail solo extrae identificadores nativos de X11 y Wayland. KMSDRM necesita un adaptador explícito; no debe representarse como una superficie X11 o Wayland. Cualquier prueba de control de pantalla requiere planificar por separado la transferencia de control de EmulationStation y un procedimiento de recuperación.
+La plataforma ahora modela `NativeWindowSystem::kKmsDrm` y extrae de las propiedades de ventana SDL3 el descriptor DRM, el índice del dispositivo y el puntero GBM. Estos valores son préstamos no propietarios: SDL conserva su propiedad y su validez depende de la vida de la ventana y del subsistema de vídeo. El consumidor no debe cerrar el FD ni destruir el dispositivo GBM.
 
-### 4. Elegir la ruta gráfica según las pruebas
+Esta modificación solo elimina el rechazo genérico de la ventana KMSDRM en la capa de plataforma. No crea una superficie EGL, no conecta todavía ANGLE al GBM de SDL y no presenta fotogramas.
 
-El punto de partida confirmado es EGL/OpenGL ES 3.2 del sistema mediante GBM. Vulkan debe probarse de forma independiente antes de habilitar la ruta Vulkan/ANGLE. La selección del backend debe fallar de forma segura: no recurrir silenciosamente al renderizado por software ni afirmar que existe aceleración sin validarla en el dispositivo.
+### 4. Establecer la ruta de pantalla y el ciclo de vida gráfico
 
-### 5. Añadir configuración específica para el dispositivo
+Inspeccionar el backend gráfico para decidir cómo se comparte el GBM device y cómo se crea/presenta una superficie EGL sin competir con SDL. Cualquier prueba que cree una ventana KMSDRM o tome el control de pantalla requiere planificar por separado la transferencia de control de EmulationStation y un procedimiento de recuperación.
+
+### 5. Elegir la ruta gráfica según las pruebas
+
+El punto de partida confirmado es EGL/OpenGL ES 3.2 del sistema mediante GBM en el render node. Vulkan debe probarse de forma independiente antes de habilitar la ruta Vulkan/ANGLE. La selección del backend debe fallar de forma segura: no recurrir silenciosamente al renderizado por software ni afirmar que existe aceleración sin validarla en el dispositivo.
+
+### 6. Añadir configuración específica para el dispositivo
 
 Introducir un perfil R36 opcional solo después de comprobar cómo se utilizan los perfiles de dispositivo y la configuración gráfica dentro del entorno Android. No cambiar el perfil predeterminado ni suplantar otro dispositivo como solución alternativa.
 
-### 6. Validar controles, audio y recursos
+### 7. Validar controles, audio y recursos
 
 Identificar los dispositivos de entrada y sus asignaciones SDL para mandos sin consumir los eventos del frontend activo. Comprobar el audio, la memoria disponible y la carga de CPU/GPU. Medir el uso máximo de memoria antes de ajustar los límites de texturas o caché.
 
-### 7. Ejecutar el cliente y medir el rendimiento
+### 8. Ejecutar el cliente y medir el rendimiento
 
 Iniciar el cliente Roblox ARM64 únicamente después de que las rutas de pantalla, gráficos y entrada superen pruebas independientes. Registrar los logs de inicio, renderizador, frecuencia de cuadros, memoria y estabilidad. No deducir que el juego es viable solo porque se haya creado un contexto EGL.
 
