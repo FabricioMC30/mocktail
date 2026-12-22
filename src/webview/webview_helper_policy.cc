@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <cstdlib>
-#include <cstring>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
@@ -75,25 +74,6 @@ bool ReadBoundedString(const nlohmann::json& object, const char* key,
   }
   *value = text;
   return true;
-}
-
-bool ExtractBoundedJscString(JSCValue* value, std::string* text) {
-  if (value == nullptr || text == nullptr || !jsc_value_is_string(value)) {
-    return false;
-  }
-  GBytes* bytes = jsc_value_to_string_as_bytes(value);
-  if (bytes == nullptr) {
-    return false;
-  }
-  gsize size = 0;
-  const auto* data = static_cast<const char*>(g_bytes_get_data(bytes, &size));
-  const bool valid =
-      data != nullptr && size != 0 && size <= kMaximumHybridCommandBytes;
-  if (valid) {
-    text->assign(data, size);
-  }
-  g_bytes_unref(bytes);
-  return valid;
 }
 
 bool IsRobloxHost(const char* host) {
@@ -237,33 +217,42 @@ const char* CaptchaEventName(CaptchaEventType type) {
   return type == CaptchaEventType::kSuccess ? "CaptchaSuccess" : "CaptchaShown";
 }
 
-bool ExtractExecuteRobloxCommand(JSCValue* value, std::string* command) {
-  if (value == nullptr || command == nullptr || !jsc_value_is_object(value)) {
+bool ExtractExecuteRobloxCommand(std::string_view json_object,
+                                 std::string* command) {
+  if (command == nullptr || json_object.empty() ||
+      json_object.size() > kMaximumHybridCommandBytes) {
     return false;
   }
-  char* serialized = jsc_value_to_json(value, 0);
-  if (serialized == nullptr) {
+  const nlohmann::json message = nlohmann::json::parse(
+      json_object.begin(), json_object.end(), nullptr, false, false);
+  if (message.is_discarded() || !message.is_object()) {
     return false;
   }
-  const std::size_t size = strnlen(serialized, kMaximumHybridCommandBytes + 1);
-  const bool valid = size != 0 && size <= kMaximumHybridCommandBytes;
-  if (valid) {
-    command->assign(serialized, size);
-  }
-  g_free(serialized);
-  return valid;
+  command->assign(json_object);
+  return true;
 }
 
-bool ExtractRobloxWkHybridCommand(JSCValue* value, std::string* command) {
-  if (value == nullptr || command == nullptr || !jsc_value_is_object(value)) {
+bool ExtractRobloxWkHybridCommand(std::string_view json_envelope,
+                                  std::string* command) {
+  if (command == nullptr || json_envelope.empty() ||
+      json_envelope.size() > kMaximumHybridCommandBytes) {
     return false;
   }
-  JSCValue* property = jsc_value_object_get_property(value, "command");
-  const bool extracted = ExtractBoundedJscString(property, command);
-  if (property != nullptr) {
-    g_object_unref(property);
+  const nlohmann::json envelope = nlohmann::json::parse(
+      json_envelope.begin(), json_envelope.end(), nullptr, false, false);
+  if (envelope.is_discarded() || !envelope.is_object()) {
+    return false;
   }
-  return extracted;
+  const auto property = envelope.find("command");
+  if (property == envelope.end() || !property->is_string()) {
+    return false;
+  }
+  const auto& value = property->get_ref<const std::string&>();
+  if (value.empty() || value.size() > kMaximumHybridCommandBytes) {
+    return false;
+  }
+  command->assign(value);
+  return true;
 }
 
 bool ParseCaptchaEvent(std::string_view command, CaptchaEvent* event) {
