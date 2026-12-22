@@ -333,6 +333,13 @@ target_link_libraries(webview_helper_launcher_test PRIVATE
 )
 mocktail_apply_compile_options(webview_helper_launcher_test)
 
+add_executable(webview_frame_transport_test webview_frame_transport_test.cc)
+target_link_libraries(webview_frame_transport_test PRIVATE
+  Mocktail::WebViewLauncher
+  GTest::gtest_main
+)
+mocktail_apply_compile_options(webview_frame_transport_test)
+
 add_executable(webview_message_policy_test
   webview_message_policy_test.cc
 )
@@ -1034,6 +1041,7 @@ gtest_discover_tests(command_line_test)
 gtest_discover_tests(roblox_launch_uri_test)
 gtest_discover_tests(external_launch_broker_test)
 gtest_discover_tests(webview_helper_launcher_test)
+gtest_discover_tests(webview_frame_transport_test)
 gtest_discover_tests(webview_message_policy_test)
 if(MOCKTAIL_BUILD_DESKTOP_WEBVIEW_HELPER)
   gtest_discover_tests(webview_helper_policy_test)

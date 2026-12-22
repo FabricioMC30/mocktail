@@ -1,0 +1,204 @@
+#include "runtime/webview_frame_transport.h"
+
+#include <fcntl.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <array>
+#include <cerrno>
+#include <cstdint>
+#include <string>
+
+#include <gtest/gtest.h>
+
+namespace mocktail::runtime {
+namespace {
+
+class SocketPair final {
+ public:
+  SocketPair() {
+    descriptors_[0] = -1;
+    descriptors_[1] = -1;
+    valid_ = socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0,
+                        descriptors_.data()) == 0;
+  }
+  ~SocketPair() {
+    for (int fd : descriptors_) {
+      if (fd >= 0) close(fd);
+    }
+  }
+  bool valid() const { return valid_; }
+  int sender() const { return descriptors_[0]; }
+  int receiver() const { return descriptors_[1]; }
+ private:
+  std::array<int, 2> descriptors_{};
+  bool valid_ = false;
+};
+
+class Pipe final {
+ public:
+  Pipe() {
+    descriptors_[0] = -1;
+    descriptors_[1] = -1;
+    valid_ = pipe(descriptors_.data()) == 0;
+  }
+  ~Pipe() {
+    for (int fd : descriptors_) {
+      if (fd >= 0) close(fd);
+    }
+  }
+  bool valid() const { return valid_; }
+  int read_end() const { return descriptors_[0]; }
+ private:
+  std::array<int, 2> descriptors_{};
+  bool valid_ = false;
+};
+
+WebViewFrameMetadata ValidFrame() {
+  WebViewFrameMetadata frame{};
+  frame.frame_id = 17;
+  frame.surface_generation = 4;
+  frame.width = 720;
+  frame.height = 720;
+  frame.pixel_format = 0x34325241;  // DRM_FORMAT_ARGB8888.
+  frame.modifier = 0;
+  frame.plane_count = 2;
+  frame.planes[0] = {2880, 0};
+  frame.planes[1] = {1440, 2073600};
+  return frame;
+}
+
+TEST(WebViewFrameTransportTest, TransfersPlaneAndRenderingFenceDescriptors) {
+  SocketPair sockets;
+  Pipe plane0;
+  Pipe plane1;
+  Pipe fence;
+  ASSERT_TRUE(sockets.valid());
+  ASSERT_TRUE(plane0.valid());
+  ASSERT_TRUE(plane1.valid());
+  ASSERT_TRUE(fence.valid());
+
+  const WebViewFrameMetadata frame = ValidFrame();
+  const int planes[] = {plane0.read_end(), plane1.read_end()};
+  std::string error;
+  ASSERT_TRUE(SendWebViewFrameReady(sockets.sender(), frame, planes, 2,
+                                    fence.read_end(), &error)) << error;
+
+  WebViewFrameMessage message;
+  ASSERT_TRUE(ReceiveWebViewFrameMessage(sockets.receiver(), &message, &error))
+      << error;
+  EXPECT_EQ(message.type, WebViewFrameMessageType::kFrameReady);
+  EXPECT_EQ(message.frame.frame_id, frame.frame_id);
+  EXPECT_EQ(message.frame.surface_generation, frame.surface_generation);
+  EXPECT_EQ(message.frame.width, frame.width);
+  EXPECT_EQ(message.frame.height, frame.height);
+  EXPECT_EQ(message.frame.pixel_format, frame.pixel_format);
+  EXPECT_EQ(message.frame.modifier, frame.modifier);
+  EXPECT_EQ(message.frame.plane_count, frame.plane_count);
+  ASSERT_EQ(message.plane_fds.size(), 2U);
+  EXPECT_GE(message.plane_fds[0], 0);
+  EXPECT_GE(message.plane_fds[1], 0);
+  EXPECT_GE(message.rendering_fence_fd, 0);
+  EXPECT_TRUE(message.has_rendering_fence);
+  EXPECT_NE(message.plane_fds[0], plane0.read_end());
+  EXPECT_NE(message.rendering_fence_fd, fence.read_end());
+
+  const int received_plane_fd = message.plane_fds[0];
+  const int flags = fcntl(received_plane_fd, F_GETFD);
+  ASSERT_NE(flags, -1);
+  EXPECT_NE(flags & FD_CLOEXEC, 0);
+  message.Reset();
+  EXPECT_EQ(fcntl(received_plane_fd, F_GETFD), -1);
+  EXPECT_EQ(errno, EBADF);
+}
+
+TEST(WebViewFrameTransportTest, TransfersLifecycleMessagesAndReleaseFence) {
+  SocketPair sockets;
+  Pipe fence;
+  ASSERT_TRUE(sockets.valid());
+  ASSERT_TRUE(fence.valid());
+  std::string error;
+
+  ASSERT_TRUE(SendWebViewFrameEvent(
+      sockets.sender(), WebViewFrameMessageType::kFrameRendered, 8, 2, 0, -1,
+      &error)) << error;
+  WebViewFrameMessage rendered;
+  ASSERT_TRUE(ReceiveWebViewFrameMessage(sockets.receiver(), &rendered,
+                                         &error)) << error;
+  EXPECT_EQ(rendered.type, WebViewFrameMessageType::kFrameRendered);
+  EXPECT_EQ(rendered.frame.frame_id, 8U);
+  EXPECT_EQ(rendered.frame.surface_generation, 2U);
+  EXPECT_TRUE(rendered.plane_fds.empty());
+  EXPECT_EQ(rendered.rendering_fence_fd, -1);
+
+  ASSERT_TRUE(SendWebViewFrameEvent(
+      sockets.sender(), WebViewFrameMessageType::kFrameRelease, 8, 2, 0,
+      fence.read_end(), &error)) << error;
+  WebViewFrameMessage released;
+  ASSERT_TRUE(ReceiveWebViewFrameMessage(sockets.receiver(), &released,
+                                         &error)) << error;
+  EXPECT_EQ(released.type, WebViewFrameMessageType::kFrameRelease);
+  EXPECT_TRUE(released.has_release_fence);
+  EXPECT_GE(released.release_fence_fd, 0);
+
+  ASSERT_TRUE(SendWebViewFrameEvent(
+      sockets.sender(), WebViewFrameMessageType::kFrameError, 8, 2, 19, -1,
+      &error)) << error;
+  WebViewFrameMessage failed;
+  ASSERT_TRUE(ReceiveWebViewFrameMessage(sockets.receiver(), &failed,
+                                         &error)) << error;
+  EXPECT_EQ(failed.type, WebViewFrameMessageType::kFrameError);
+  EXPECT_EQ(failed.error_code, 19U);
+}
+
+TEST(WebViewFrameTransportTest, RejectsInvalidMetadataAndDescriptorCounts) {
+  SocketPair sockets;
+  Pipe plane;
+  ASSERT_TRUE(sockets.valid());
+  ASSERT_TRUE(plane.valid());
+  std::string error;
+  WebViewFrameMetadata frame = ValidFrame();
+  const int plane_fd = plane.read_end();
+
+  frame.width = 0;
+  EXPECT_FALSE(SendWebViewFrameReady(sockets.sender(), frame, &plane_fd, 1, -1,
+                                     &error));
+  frame = ValidFrame();
+  EXPECT_FALSE(SendWebViewFrameReady(sockets.sender(), frame, &plane_fd, 1, -1,
+                                     &error));
+  EXPECT_FALSE(SendWebViewFrameEvent(
+      sockets.sender(), WebViewFrameMessageType::kFrameRelease, 0, 1, 0, -1,
+      &error));
+  EXPECT_FALSE(SendWebViewFrameEvent(
+      sockets.sender(), WebViewFrameMessageType::kFrameError, 1, 1, 0, -1,
+      &error));
+}
+
+TEST(WebViewFrameTransportTest, RejectsNonSequencePacketSockets) {
+  int sockets[2] = {-1, -1};
+  ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sockets), 0);
+  std::string error;
+  EXPECT_FALSE(SendWebViewFrameEvent(
+      sockets[0], WebViewFrameMessageType::kFrameRendered, 1, 1, 0, -1,
+      &error));
+  WebViewFrameMessage message;
+  EXPECT_FALSE(ReceiveWebViewFrameMessage(sockets[1], &message, &error));
+  close(sockets[0]);
+  close(sockets[1]);
+}
+
+TEST(WebViewFrameTransportTest, RejectsMalformedPacket) {
+  SocketPair sockets;
+  ASSERT_TRUE(sockets.valid());
+  std::array<unsigned char, 64> packet{};
+  ASSERT_EQ(send(sockets.sender(), packet.data(), packet.size(), MSG_NOSIGNAL),
+            static_cast<ssize_t>(packet.size()));
+  WebViewFrameMessage message;
+  std::string error;
+  EXPECT_FALSE(
+      ReceiveWebViewFrameMessage(sockets.receiver(), &message, &error));
+  EXPECT_FALSE(error.empty());
+}
+
+}  // namespace
+}  // namespace mocktail

@@ -425,6 +425,7 @@ mocktail_apply_compile_options(mocktail_services)
 
 add_library(mocktail_webview_launcher STATIC
   src/runtime/webview_helper_launcher.cc
+  src/runtime/webview_frame_transport.cc
 )
 add_library(Mocktail::WebViewLauncher ALIAS mocktail_webview_launcher)
 target_include_directories(mocktail_webview_launcher PUBLIC include)
