@@ -660,7 +660,7 @@ bool ConfigureGraphicsBackendBeforeSDL() {
       video_driver_choice != VideoDriverChoice::kKmsDrm) {
     fprintf(stderr,
             "  [window] MOCKTAIL_FORCE_KMSDRM requested, but SDL has no "
-            "kmsdrm video driver\\n");
+            "kmsdrm video driver\n");
   }
   const char* video_driver = VideoDriverChoiceName(video_driver_choice);
   if (video_driver != nullptr) {
@@ -1469,15 +1469,15 @@ bool Init(int width, int height, const char* title) {
                               : "(unavailable)";
     };
     fprintf(stderr,
-            "  [window][KMSDRM] SDL-owned GBM/EGL resources fd=%lld gbm=%p\\n",
+            "  [window][KMSDRM] SDL-owned GBM/EGL resources fd=%lld gbm=%p\n",
             static_cast<long long>(drm_fd), gbm_device);
     fprintf(stderr,
-            "  [window][KMSDRM] GL_VENDOR=%s GL_RENDERER=%s GL_VERSION=%s\\n",
+            "  [window][KMSDRM] GL_VENDOR=%s GL_RENDERER=%s GL_VERSION=%s\n",
             gl_string(0x1F00), gl_string(0x1F01), gl_string(0x1F02));
     if (drm_fd < 0 || gbm_device == nullptr) {
       fprintf(stderr,
               "  [window][KMSDRM] SDL DRM/GBM properties missing; "
-              "refusing incomplete KMSDRM initialization\\n");
+              "refusing incomplete KMSDRM initialization\n");
       SDL_GL_MakeCurrent(g_state.sdl_window, nullptr);
       SDL_GL_DestroyContext(sdl_context);
       SDL_DestroyWindow(g_state.sdl_window);
