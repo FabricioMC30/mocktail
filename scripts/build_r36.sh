@@ -6,7 +6,7 @@ set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 SYSROOT="${R36_SYSROOT:-$ROOT/sysroot}"
 BUILD_DIR="${R36_BUILD_DIR:-$ROOT/build-r36}"
-STAGE_DIR="${R36_STAGE_DIR:-$ROOT/dist/r36-root}"
+STAGE_DIR="$ROOT/dist/r36-root"
 JOBS="${R36_BUILD_JOBS:-2}"
 
 if [ ! -d "$SYSROOT" ]; then
@@ -33,7 +33,11 @@ cmake -S "$ROOT" -B "$BUILD_DIR" -G Ninja \
 
 cmake --build "$BUILD_DIR" --parallel "$JOBS"
 
-rm -rf "$STAGE_DIR"
+case "$STAGE_DIR" in
+  "$ROOT"/dist/r36-root) ;;
+  *) printf 'Ruta de staging insegura: %s\\n' "$STAGE_DIR" >&2; exit 2 ;;
+esac
+rm -rf -- "$STAGE_DIR"
 DESTDIR="$STAGE_DIR" cmake --install "$BUILD_DIR"
 
 for binary in "$STAGE_DIR/usr/bin/mocktail" \
