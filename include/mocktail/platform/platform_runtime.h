@@ -20,6 +20,7 @@ enum class NativeWindowSystem {
   kUnknown = 0,
   kX11,
   kWayland,
+  kKmsDrm,
 };
 
 struct WindowOptions {
@@ -37,6 +38,9 @@ struct WindowOptions {
 
 // Non-owning handles captured from SDL window properties. backend_window is
 // an opaque SDL_Window pointer used only by SDL-specific graphics adapters.
+// KMSDRM handles (drm_fd and gbm_device) are owned by SDL and remain valid only
+// while the SDL window and video subsystem remain alive. Consumers must not
+// close the DRM FD or destroy the GBM device.
 struct NativeWindowDescriptor {
   NativeWindowSystem window_system = NativeWindowSystem::kUnknown;
   WindowSurfaceApi surface_api = WindowSurfaceApi::kAngleEgl;
@@ -45,6 +49,9 @@ struct NativeWindowDescriptor {
   std::uintptr_t native_window = 0;
   void* native_surface = nullptr;
   void* native_egl_window = nullptr;
+  int kmsdrm_drm_fd = -1;
+  int kmsdrm_device_index = -1;
+  void* kmsdrm_gbm_device = nullptr;
 
   bool HasPlatformHandle() const {
     if (window_system == NativeWindowSystem::kX11) {
@@ -52,6 +59,9 @@ struct NativeWindowDescriptor {
     }
     if (window_system == NativeWindowSystem::kWayland) {
       return native_display != nullptr && native_surface != nullptr;
+    }
+    if (window_system == NativeWindowSystem::kKmsDrm) {
+      return kmsdrm_drm_fd >= 0 && kmsdrm_gbm_device != nullptr;
     }
     return false;
   }
