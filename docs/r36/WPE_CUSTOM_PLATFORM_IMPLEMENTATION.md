@@ -30,15 +30,18 @@ If DMA-BUF import is unavailable on the Mali stack, allow a bounded SHM copy pat
 Preserve the existing control/event contract on fd 198 (MOCKTAIL-WEBVIEW 1). Do not overload it with frame traffic.
 
 Add a separate frame socketpair (proposed child descriptor fd 199):
-- FRAME_READY: frame sequence, logical surface generation, dimensions, DRM pixel format, plane count, per-plane stride/offset, modifier and synchronization metadata; pass plane FDs using SCM_RIGHTS.
-- FRAME_RELEASE: parent acknowledgement after the render thread has completed sampling the buffer.
+- FRAME_READY: frame sequence, logical surface generation, dimensions, DRM pixel format, plane count, per-plane stride/offset, modifier and acquire-fence metadata; pass plane FDs and the rendering-fence FD (when present) using SCM_RIGHTS.
+- FRAME_RENDERED: parent acknowledgement that the frame has been submitted for presentation; the helper calls wpe_view_buffer_rendered() on its GLib main context.
+- FRAME_RELEASE: parent acknowledgement that GPU sampling has completed; optionally pass a native release-fence FD using SCM_RIGHTS, then the helper sets the WPEBuffer release fence and calls wpe_view_buffer_released().
 - FRAME_ERROR: bounded status for invalid format, import failure or stale generation.
 
-The helper retains each WPEBuffer until its frame id is acknowledged. The acknowledgement is marshalled back to the helper's GLib main context before the WPE buffer is marked rendered/released. The parent must receive actual FDs via SCM_RIGHTS; a descriptor number from the other process is never a valid local descriptor.
+The public WPEPlatform API exposes the required DMA-BUF metadata through WPEBufferDMABuf: wpe_buffer_dma_buf_get_n_planes(), wpe_buffer_dma_buf_get_fd(), wpe_buffer_dma_buf_get_format(), wpe_buffer_dma_buf_get_stride(), wpe_buffer_dma_buf_get_offset() and wpe_buffer_dma_buf_get_modifier(). WPEBuffer also exposes the rendering and release fence APIs. Do not infer buffer layout from width/height or assume a single plane.
 
-Bound in-flight frames to two or three initially. If the queue is full, replace/drop superseded frames and release them correctly. Validate packet length, generation, plane count (maximum four), dimensions, strides, offsets, modifier and ancillary FD count. Start only with ARGB8888/XRGB8888 formats and modifiers proven by the R36 EGL/GBM probe.
+The helper retains each WPEBuffer until its final release acknowledgement. The two lifecycle notifications are distinct: buffer_rendered tells WebKit that the frame has been drawn and another frame may be produced; buffer_released tells WebKit that the storage can be reused. Never collapse them into one acknowledgement. All WPE calls are marshalled back to the helper's GLib main context.
 
-Honor synchronization guarantees exposed by the selected WPE API and DMA-BUF/EGL path. The parent sends FRAME_RELEASE only when GPU sampling is complete. Prefer EGL/GL sync objects and delayed acknowledgement; avoid glFinish on every frame.
+Bound in-flight frames to two or three initially. If the queue is full, replace/drop superseded frames and release them correctly. Validate packet length, generation, plane count (maximum four), dimensions, strides, offsets, modifier, all ancillary FDs and every fence descriptor. Start only with ARGB8888/XRGB8888 formats and modifiers proven by the R36 EGL/GBM probe.
+
+The parent waits on the incoming rendering fence before sampling. After issuing the overlay draw, it sends FRAME_RENDERED. The buffer remains retained until the GL/EGL completion fence signals; then the parent sends FRAME_RELEASE. Prefer EGL/GL sync objects and delayed acknowledgement; avoid glFinish on every frame. Where supported, pass the native release fence back to the helper and set it on the WPEBuffer before the release notification.
 
 ## Input routing
 
