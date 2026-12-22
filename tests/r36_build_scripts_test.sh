@@ -65,6 +65,12 @@ grep -q 'No se inició ninguna compilación ni se modificó ArkOS' "$TMP/preflig
 grep -q 'MOCKTAIL_BUILD_R36_WPE_PROBE' "$ROOT/CMakeLists.txt"
 grep -q 'mocktail_r36_wpe_probe' "$ROOT/CMakeLists.txt"
 grep -q 'wpe_buffer_dma_buf_get_fd' "$ROOT/src/webview/r36/mocktail_wpe_platform.cc"
+grep -q "get_preferred_buffer_formats" "$ROOT/src/webview/r36/mocktail_wpe_platform.cc"
+grep -q "kDrmArgb8888" "$ROOT/src/webview/r36/mocktail_wpe_platform.cc"
+grep -q "kDrmXrgb8888" "$ROOT/src/webview/r36/mocktail_wpe_platform.cc"
+grep -q "RemoveViewRegistration" "$ROOT/src/webview/r36/mocktail_wpe_platform.cc"
+! grep -q "g_hash_table_size(priv->views_by_generation) == 1" "$ROOT/src/webview/r36/mocktail_wpe_platform.cc"
+grep -q "errno = ECONNRESET" "$ROOT/src/runtime/webview_frame_transport.cc"
 grep -q 'Experimental WPEPlatform source and probe' "$ROOT/docs/r36/WPE_CUSTOM_PLATFORM_IMPLEMENTATION.md"
 
 bash -n "$ROOT/scripts/r36_bundle_runtime_deps.sh"

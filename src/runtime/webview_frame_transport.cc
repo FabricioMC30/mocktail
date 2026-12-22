@@ -599,8 +599,13 @@ bool ReceiveWebViewFrameMessage(int socket_fd,
   do {
     received = recvmsg(socket_fd, &wire, receive_flags);
   } while (received < 0 && errno == EINTR);
-  if (received <= 0) {
-    SetError(error, "frame socket is closed or receive failed");
+  if (received == 0) {
+    errno = ECONNRESET;
+    SetError(error, "frame socket reached EOF");
+    return false;
+  }
+  if (received < 0) {
+    SetError(error, "frame socket receive failed");
     return false;
   }
 

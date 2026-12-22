@@ -14,9 +14,12 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdint>
 #include <cstring>
+#include <limits>
+#include <vector>
 
 namespace {
 
@@ -105,6 +108,21 @@ void ReleasePendingFrame(WPEView* view, WPEBuffer* buffer,
   wpe_view_buffer_released(view, buffer);
 }
 
+void ReleaseAllPendingFrames(MocktailR36WpeDisplayPrivate* priv) {
+  if (priv == nullptr || priv->pending_frames == nullptr) return;
+  GHashTableIter iterator;
+  gpointer value = nullptr;
+  g_hash_table_iter_init(&iterator, priv->pending_frames);
+  while (g_hash_table_iter_next(&iterator, nullptr, &value)) {
+    auto* pending = static_cast<PendingFrame*>(value);
+    ReleasePendingFrame(pending->view, pending->buffer, pending->rendered);
+    g_hash_table_iter_remove(&iterator);
+  }
+}
+
+void DispatchInputEvent(MocktailR36WpeDisplayPrivate* priv,
+                        const mocktail::runtime::WebViewInputEvent& input);
+
 gboolean FrameChannelDispatch(gint fd, GIOCondition condition,
                               gpointer user_data) {
   auto* display = WPE_DISPLAY(user_data);
@@ -112,16 +130,7 @@ gboolean FrameChannelDispatch(gint fd, GIOCondition condition,
 
   if ((condition & (G_IO_ERR | G_IO_HUP | G_IO_NVAL)) != 0) {
     g_warning("R36 WPE frame channel closed or failed");
-    if (priv->pending_frames != nullptr) {
-      GHashTableIter iterator;
-      gpointer value = nullptr;
-      g_hash_table_iter_init(&iterator, priv->pending_frames);
-      while (g_hash_table_iter_next(&iterator, nullptr, &value)) {
-        auto* pending = static_cast<PendingFrame*>(value);
-        ReleasePendingFrame(pending->view, pending->buffer, pending->rendered);
-        g_hash_table_iter_remove(&iterator);
-      }
-    }
+    ReleaseAllPendingFrames(priv);
     priv->frame_source_id = 0;
     return G_SOURCE_REMOVE;
   }
@@ -136,7 +145,13 @@ gboolean FrameChannelDispatch(gint fd, GIOCondition condition,
       }
       g_warning("R36 WPE frame acknowledgement rejected: %s",
                 error.c_str());
-      continue;
+      if (errno == 0) {
+        // A malformed packet was consumed; skip it and keep the channel alive.
+        continue;
+      }
+      ReleaseAllPendingFrames(priv);
+      priv->frame_source_id = 0;
+      return G_SOURCE_REMOVE;
     }
 
     if (message.type ==
@@ -247,24 +262,17 @@ void DestroyWeakView(gpointer data) {
 
 WPEView* FindViewForGeneration(MocktailR36WpeDisplayPrivate* priv,
                                guint64 generation) {
-  if (priv->views_by_generation == nullptr) return nullptr;
+  if (priv->views_by_generation == nullptr || generation == 0) return nullptr;
   auto* weak = static_cast<GWeakRef*>(
       g_hash_table_lookup(priv->views_by_generation, &generation));
-  if (weak != nullptr) {
-    return WPE_VIEW(g_weak_ref_get(weak));
+  if (weak == nullptr) return nullptr;
+  auto* view = WPE_VIEW(g_weak_ref_get(weak));
+  if (view == nullptr) {
+    // Remove an expired weak entry rather than ever routing stale input to a
+    // different view that happens to be the only remaining registration.
+    g_hash_table_remove(priv->views_by_generation, &generation);
   }
-  // During the current single-view probe the parent's logical generation can
-  // advance while the same WebKitWebView instance is reused. Accept the sole
-  // registered view only when exactly one exists; multi-view mode stays strict.
-  if (g_hash_table_size(priv->views_by_generation) == 1) {
-    GHashTableIter iterator;
-    gpointer value = nullptr;
-    g_hash_table_iter_init(&iterator, priv->views_by_generation);
-    if (g_hash_table_iter_next(&iterator, nullptr, &value)) {
-      return WPE_VIEW(g_weak_ref_get(static_cast<GWeakRef*>(value)));
-    }
-  }
-  return nullptr;
+  return view;
 }
 
 void DispatchInputEvent(MocktailR36WpeDisplayPrivate* priv,
@@ -335,18 +343,51 @@ void DispatchInputEvent(MocktailR36WpeDisplayPrivate* priv,
   g_object_unref(view);
 }
 
+struct ViewRegistration final {
+  GWeakRef display;
+  guint64 generation = 0;
+};
+
+void RemoveViewRegistration(gpointer data) {
+  auto* registration = static_cast<ViewRegistration*>(data);
+  if (registration == nullptr) return;
+  auto* display = WPE_DISPLAY(g_weak_ref_get(&registration->display));
+  if (display != nullptr) {
+    auto* priv = MOCKTAIL_R36_WPE_DISPLAY_GET_PRIVATE(display);
+    if (priv->views_by_generation != nullptr) {
+      g_hash_table_remove(priv->views_by_generation,
+                          &registration->generation);
+    }
+    g_object_unref(display);
+  }
+  g_weak_ref_clear(&registration->display);
+  g_free(registration);
+}
+
 WPEView* MocktailR36WpeDisplayCreateView(WPEDisplay* display) {
+  auto* priv = MOCKTAIL_R36_WPE_DISPLAY_GET_PRIVATE(display);
+  if (priv->next_surface_generation == G_MAXUINT64) return nullptr;
+
   auto* view = WPE_VIEW(g_object_new(
       mocktail_r36_wpe_view_get_type(), "display", display, nullptr));
-  auto* priv = MOCKTAIL_R36_WPE_DISPLAY_GET_PRIVATE(display);
-  auto* generation = g_new(guint64, 1);
-  *generation = ++priv->next_surface_generation;
+  if (view == nullptr) return nullptr;
+
+  const guint64 generation = ++priv->next_surface_generation;
+  auto* stored_generation = g_new(guint64, 1);
+  *stored_generation = generation;
   g_object_set_data_full(G_OBJECT(view), "mocktail-r36-surface-generation",
-                         generation, g_free);
+                         stored_generation, g_free);
+
+  auto* registration = g_new0(ViewRegistration, 1);
+  registration->generation = generation;
+  g_weak_ref_init(&registration->display, G_OBJECT(display));
+  g_object_set_data_full(G_OBJECT(view), "mocktail-r36-view-registration",
+                         registration, RemoveViewRegistration);
+
   auto* weak = g_new0(GWeakRef, 1);
   g_weak_ref_init(weak, G_OBJECT(view));
   auto* key = g_new(guint64, 1);
-  *key = *generation;
+  *key = generation;
   g_hash_table_insert(priv->views_by_generation, key, weak);
   return view;
 }
@@ -356,6 +397,119 @@ WPEToplevel* MocktailR36WpeDisplayCreateToplevel(WPEDisplay* display,
   return WPE_TOPLEVEL(g_object_new(
       mocktail_r36_wpe_toplevel_get_type(), "display", display,
       "max-views", max_views, nullptr));
+}
+
+bool HasEglExtension(const char* extensions, const char* name) {
+  if (extensions == nullptr || name == nullptr || *name == '\0') return false;
+  const std::size_t length = std::strlen(name);
+  const char* cursor = extensions;
+  while ((cursor = std::strstr(cursor, name)) != nullptr) {
+    const bool left_boundary =
+        cursor == extensions || cursor[-1] == ' ';
+    const char after = cursor[length];
+    const bool right_boundary = after == '\0' || after == ' ';
+    if (left_boundary && right_boundary) return true;
+    cursor += length;
+  }
+  return false;
+}
+
+WPEBufferFormats* MocktailR36WpeDisplayGetPreferredBufferFormats(
+    WPEDisplay* display) {
+  auto* drm_device = wpe_display_get_drm_device(display);
+  auto* builder = wpe_buffer_formats_builder_new(drm_device);
+  if (builder == nullptr) return nullptr;
+  wpe_buffer_formats_builder_append_group(
+      builder, nullptr, WPE_BUFFER_FORMAT_USAGE_RENDERING);
+
+  GError* error = nullptr;
+  auto* egl_display = static_cast<EGLDisplay>(
+      wpe_display_get_egl_display(display, &error));
+  if (error != nullptr) g_error_free(error);
+  if (egl_display == EGL_NO_DISPLAY || egl_display == nullptr) {
+    // Return an explicit empty format set. Returning nullptr would make
+    // WPEDisplay fall back to its generic list of every EGL DMA-BUF format.
+    return wpe_buffer_formats_builder_end(builder);
+  }
+
+  const char* extensions = eglQueryString(egl_display, EGL_EXTENSIONS);
+  if (!HasEglExtension(extensions, "EGL_EXT_image_dma_buf_import")) {
+    return wpe_buffer_formats_builder_end(builder);
+  }
+  auto query_formats =
+      reinterpret_cast<PFNEGLQUERYDMABUFFORMATSEXTPROC>(
+          eglGetProcAddress("eglQueryDmaBufFormatsEXT"));
+  if (query_formats == nullptr) {
+    return wpe_buffer_formats_builder_end(builder);
+  }
+
+  EGLint format_count = 0;
+  if (!query_formats(egl_display, 0, nullptr, &format_count) ||
+      format_count <= 0 || format_count > 4096) {
+    return wpe_buffer_formats_builder_end(builder);
+  }
+  std::vector<EGLint> formats(static_cast<std::size_t>(format_count));
+  if (!query_formats(egl_display, format_count, formats.data(),
+                     &format_count)) {
+    return wpe_buffer_formats_builder_end(builder);
+  }
+
+  constexpr guint32 kDrmArgb8888 = 0x34325241U;  // AR24.
+  constexpr guint32 kDrmXrgb8888 = 0x34325258U;  // XR24.
+  constexpr guint64 kDrmFormatModifierInvalid =
+      std::numeric_limits<guint64>::max();
+  const bool modifier_extension =
+      HasEglExtension(extensions,
+                      "EGL_EXT_image_dma_buf_import_modifiers");
+  auto query_modifiers =
+      modifier_extension
+          ? reinterpret_cast<PFNEGLQUERYDMABUFMODIFIERSEXTPROC>(
+                eglGetProcAddress("eglQueryDmaBufModifiersEXT"))
+          : nullptr;
+
+  guint accepted = 0;
+  for (const guint32 fourcc : {kDrmArgb8888, kDrmXrgb8888}) {
+    if (std::find(formats.begin(), formats.end(),
+                  static_cast<EGLint>(fourcc)) == formats.end()) {
+      continue;
+    }
+
+    if (query_modifiers == nullptr) {
+      // Match WPE's generic EGL path when the modifier query extension is
+      // unavailable; the EGL implementation owns the implicit layout choice.
+      wpe_buffer_formats_builder_append_format(
+          builder, fourcc, kDrmFormatModifierInvalid);
+      ++accepted;
+      continue;
+    }
+
+    EGLint modifier_count = 0;
+    if (!query_modifiers(egl_display, static_cast<EGLint>(fourcc), 0,
+                         nullptr, nullptr, &modifier_count) ||
+        modifier_count <= 0 || modifier_count > 4096) {
+      continue;
+    }
+    std::vector<EGLuint64KHR> modifiers(
+        static_cast<std::size_t>(modifier_count));
+    std::vector<EGLBoolean> external_only(
+        static_cast<std::size_t>(modifier_count), EGL_FALSE);
+    if (!query_modifiers(egl_display, static_cast<EGLint>(fourcc),
+                         modifier_count, modifiers.data(),
+                         external_only.data(), &modifier_count)) {
+      continue;
+    }
+    for (EGLint i = 0; i < modifier_count; ++i) {
+      if (modifiers[static_cast<std::size_t>(i)] == 0 &&
+          external_only[static_cast<std::size_t>(i)] == EGL_FALSE) {
+        wpe_buffer_formats_builder_append_format(builder, fourcc, 0);
+        ++accepted;
+        break;
+      }
+    }
+  }
+
+  (void)accepted;
+  return wpe_buffer_formats_builder_end(builder);
 }
 
 WPEDRMDevice* MocktailR36WpeDisplayGetDRMDevice(WPEDisplay* display) {
@@ -518,6 +672,8 @@ void mocktail_r36_wpe_display_class_init(
   wpe_class->create_toplevel = MocktailR36WpeDisplayCreateToplevel;
   wpe_class->get_egl_display = MocktailR36WpeDisplayGetEGLDisplay;
   wpe_class->get_drm_device = MocktailR36WpeDisplayGetDRMDevice;
+  wpe_class->get_preferred_buffer_formats =
+      MocktailR36WpeDisplayGetPreferredBufferFormats;
   wpe_class->use_explicit_sync = MocktailR36WpeDisplayUseExplicitSync;
 }
 
