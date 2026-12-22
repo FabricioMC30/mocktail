@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+TMP="$(mktemp -d)"
+trap 'rm -rf -- "$TMP"' EXIT
+
+set +e
+env -u R36_ALLOW_INCOMPLETE_WEBVIEW \
+  R36_SYSROOT="$TMP/empty-sysroot" \
+  R36_BUILD_DIR="$TMP/should-not-build" \
+  bash "$ROOT/scripts/build_r36.sh" >"$TMP/build-guard.log" 2>&1
+guard_status=$?
+set -e
+[ "$guard_status" -eq 4 ] || {
+  cat "$TMP/build-guard.log" >&2
+  printf 'Expected build guard exit 4; got %s\n' "$guard_status" >&2
+  exit 1
+}
+grep -q 'BLOQUEADO: falta implementar WPE WebView' "$TMP/build-guard.log"
+[ ! -e "$TMP/should-not-build" ] || {
+  echo "Build directory was created despite the WebView guard." >&2
+  exit 1
+}
+
+set +e
+R36_SYSROOT="$TMP/nonexistent-sysroot" \
+  bash "$ROOT/scripts/r36_build_preflight.sh" >"$TMP/preflight.log" 2>&1
+preflight_status=$?
+set -e
+[ "$preflight_status" -eq 1 ] || {
+  cat "$TMP/preflight.log" >&2
+  printf 'Expected incomplete preflight exit 1; got %s\n' "$preflight_status" >&2
+  exit 1
+}
+grep -q 'No se inició ninguna compilación ni se modificó ArkOS' "$TMP/preflight.log"
+[ ! -e "$TMP/nonexistent-sysroot" ] || {
+  echo "Read-only preflight created the missing sysroot." >&2
+  exit 1
+}
+
+echo "R36 build guards and read-only preflight tests passed."

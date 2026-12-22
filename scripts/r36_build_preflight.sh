@@ -134,7 +134,7 @@ for header in \
   EGL/egl.h GLES3/gl3.h gbm.h libdrm/drm.h \
   curl/curl.h openssl/ssl.h nlohmann/json.hpp \
   yaml.h capstone/capstone.h utf8proc.h \
-  fontconfig/fontconfig.h gio/gio.h glib.h; do
+  fontconfig/fontconfig.h glib-2.0/gio/gio.h glib-2.0/glib.h; do
   check_header "$header"
 done
 
@@ -154,7 +154,7 @@ need_library "utf8proc" "libutf8proc.so"
 need_library "fontconfig" "libfontconfig.so"
 need_library "GIO" "libgio-2.0.so"
 need_library "GLib" "libglib-2.0.so"
-need_library "SDL3_ttf" "libSDL3_ttf.so" "libSDL3_ttf.a"
+need_library "SDL3_ttf" "libSDL3_ttf.so"
 
 section "CONFIGURACIONES CMAKE"
 need_cmake_config SDL3Config.cmake

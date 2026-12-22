@@ -41,3 +41,24 @@ References:
 - https://github.com/libsdl-org/SDL_ttf/tree/release-3.2.2
 - https://wpewebkit.org/release/wpewebkit-2.54.5.html
 - https://wpewebkit.org/about/architecture.html
+
+
+## Preparar SDL3/SDL3_ttf en el sysroot del host
+
+Tras sincronizar el sysroot base y tener instalado el compilador cruzado:
+
+~~~bash
+cd ~/src/Mocktail-R36
+R36_SYSROOT="$PWD/sysroot" R36_BUILD_JOBS=2 \
+  bash scripts/r36_prepare_sdl_sdk.sh
+~~~
+
+El script descarga SDL3 `release-3.4.20` y SDL_ttf `release-3.2.2` en `build-r36-deps/`, copia los headers públicos SDL3 y crea un CMake package importado que referencia la biblioteca SDL3 ya copiada del dispositivo. Después compila SDL3_ttf como biblioteca ARM64 compartida, con dependencias vendored, e instala los artefactos solo dentro del sysroot del host mediante DESTDIR.
+
+No reemplaza el runtime SDL3, EGL/GLES ni ninguna biblioteca del dispositivo. Inspecciona los resultados con:
+
+~~~bash
+R36_SYSROOT="$PWD/sysroot" bash scripts/r36_build_preflight.sh
+~~~
+
+No ejecutes el build principal hasta que el preflight pase. La compatibilidad debe comprobarse también mediante CMake/link y en la consola.

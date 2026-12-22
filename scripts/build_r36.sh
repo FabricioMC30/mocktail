@@ -3,13 +3,16 @@
 # This is a build/package preparation script, not an on-device installer.
 
 set -euo pipefail
-ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 SYSROOT="${R36_SYSROOT:-$ROOT/sysroot}"
 BUILD_DIR="${R36_BUILD_DIR:-$ROOT/build-r36}"
 STAGE_DIR="$ROOT/dist/r36-root"
 JOBS="${R36_BUILD_JOBS:-2}"
 ALLOW_INCOMPLETE_WEBVIEW="${R36_ALLOW_INCOMPLETE_WEBVIEW:-0}"
 
+case "$JOBS" in
+  ''|*[!0-9]*|0) echo "R36_BUILD_JOBS debe ser un entero positivo." >&2; exit 2 ;;
+esac
 if [ "$ALLOW_INCOMPLETE_WEBVIEW" != "1" ]; then
   echo "BLOQUEADO: falta implementar WPE WebView; no se genera paquete instalable. Usa R36_ALLOW_INCOMPLETE_WEBVIEW=1 solo para pruebas ABI experimentales." >&2
   exit 4
