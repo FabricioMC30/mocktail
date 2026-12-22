@@ -1,100 +1,100 @@
-# R36 Ultra porting plan
+# Plan de adaptación para R36 Ultra
 
-This document tracks the device-specific work for running the Android ARM64 Roblox client through Mocktail on the R36 Ultra. This remains an experimental target.
+Este documento registra el trabajo específico para ejecutar el cliente Android ARM64 de Roblox mediante Mocktail en la R36 Ultra. Sigue siendo un objetivo experimental.
 
-## Target snapshot (22 Dec 2026)
+## Resumen del dispositivo (22 dic 2026)
 
-| Item | Observed value |
+| Elemento | Valor observado |
 | --- | --- |
-| Device / SoC | R36 Ultra / Rockchip RK3326 |
-| Userspace | AArch64, 64-bit |
-| OS | ArkOS4Clone, Ubuntu 19.10 (Eoan) userspace |
+| Dispositivo / SoC | R36 Ultra / Rockchip RK3326 |
+| Arquitectura | AArch64, 64 bits |
+| Sistema operativo | ArkOS4Clone, espacio de usuario Ubuntu 19.10 (Eoan) |
 | Kernel | Linux 5.10.252-arkos4clone |
-| RAM | 992,080 kB total; 653,232 kB available in latest preflight |
-| Swap | 1 GiB total; 1 GiB free |
+| RAM | 992 080 kB totales; 653 232 kB disponibles en el último diagnóstico |
+| Swap | 1 GiB total; 1 GiB libre |
 | GPU | ARM Mali-G31 Bifrost |
 | Mali DDK | g29p1-12eac0 |
-| Display | DSI-1, 720 × 720 (previously confirmed) |
-| Graphics devices | `/dev/dri/card0`, `/dev/dri/renderD128`, `/dev/mali0`, `/dev/fb0` |
-| SDL3 library | `/usr/lib/aarch64-linux-gnu/libSDL3.so.0.4.20` |
-| Input nodes | `/dev/input/event0` through `event3` |
-| Root filesystem | 11 GiB total, 1.9 GiB available |
-| `/roms` filesystem | 221 GiB total, 100 GiB available |
+| Pantalla | DSI-1, 720 × 720 (confirmado anteriormente) |
+| Dispositivos gráficos | `/dev/dri/card0`, `/dev/dri/renderD128`, `/dev/mali0`, `/dev/fb0` |
+| Biblioteca SDL3 | `/usr/lib/aarch64-linux-gnu/libSDL3.so.0.4.20` |
+| Entradas | `/dev/input/event0` hasta `event3` |
+| Sistema de archivos raíz | 11 GiB totales, 1.9 GiB disponibles |
+| Sistema de archivos `/roms` | 221 GiB totales, 100 GiB disponibles |
 
-The preflight ran as user `ark`. DRM debugfs files were not readable without elevated permissions; this does not mean DRM is absent. EmulationStation was running (launcher PID 526, main process PID 544). User `ark` belongs to `video` and `input`, but not `render`.
+El diagnóstico previo se ejecutó como el usuario `ark`. Los archivos debugfs de DRM no pudieron leerse sin permisos elevados; esto no significa que DRM esté ausente. EmulationStation estaba ejecutándose (PID 526 del lanzador y PID 544 del proceso principal). El usuario `ark` pertenece a los grupos `video` e `input`, pero no a `render`.
 
-## Verified graphics capabilities
+## Capacidades gráficas verificadas
 
-- Mali kernel driver is bound to the Rockchip GPU.
-- Mali userspace library loads successfully.
-- GBM creates a device using `/dev/dri/renderD128`.
-- EGL initializes through GBM.
-- An OpenGL ES 3 context was created successfully.
-- The context reports `GL_RENDERER = Mali-G31` and OpenGL ES 3.2.
-- Off-screen pbuffer test returned `GL_ERROR = 0x0`.
-- These tests did not take DRM master or change the active display.
-- EmulationStation has previously been observed holding DRM master on `/dev/dri/card0`.
+- El controlador Mali del kernel está vinculado a la GPU Rockchip.
+- La biblioteca Mali del espacio de usuario se carga correctamente.
+- GBM crea un dispositivo utilizando `/dev/dri/renderD128`.
+- EGL se inicializa mediante GBM.
+- Se creó correctamente un contexto OpenGL ES 3.
+- El contexto informa `GL_RENDERER = Mali-G31` y OpenGL ES 3.2.
+- La prueba de búfer pbuffer fuera de pantalla devolvió `GL_ERROR = 0x0`.
+- Estas pruebas no tomaron el control maestro de DRM ni cambiaron la pantalla activa.
+- Anteriormente se observó que EmulationStation mantenía el control maestro de DRM en `/dev/dri/card0`.
 
-## Latest preflight findings
+## Resultados del último diagnóstico
 
-- SDL3 is installed, but its exact version and compiled-in video drivers (including KMSDRM) are not yet confirmed. Library presence alone does not prove KMSDRM support.
-- Four input event nodes exist. Their device names, capabilities, and SDL mappings are not yet identified.
-- `libvulkan.so.1` exists, but Vulkan ICD functionality and actual Mali Vulkan rendering are unverified.
-- DRM debugfs state was unavailable to the unprivileged preflight process.
-- Keep large downloads and build artifacts on `/roms`; the root filesystem has only 1.9 GiB free.
-- About 653 MiB RAM was available at preflight time. This is a major constraint; measure peak memory before launching the Android client.
+- SDL3 está instalada, pero todavía no se había confirmado su versión exacta ni los controladores de vídeo compilados (incluido KMSDRM). La presencia de la biblioteca por sí sola no demuestra que KMSDRM esté disponible.
+- Existen cuatro nodos de eventos de entrada. Todavía no se han identificado sus nombres, capacidades ni asignaciones en SDL.
+- Existe `libvulkan.so.1`, pero no se ha verificado el funcionamiento del ICD de Vulkan ni el renderizado Vulkan real en Mali.
+- El estado debugfs de DRM no estuvo disponible para el proceso de diagnóstico sin privilegios.
+- Mantener las descargas grandes y los archivos de compilación en `/roms`; el sistema de archivos raíz solo tiene 1.9 GiB libres.
+- En el momento del diagnóstico había aproximadamente 653 MiB de RAM disponibles. Es una limitación importante: medir el uso máximo de memoria antes de iniciar el cliente Android.
 
-## Not verified yet
+## Capacidades aún no verificadas
 
-- Exact SDL3 version and compiled-in video backends.
-- SDL3 KMSDRM display creation on this kernel/device.
-- Safe, exclusive display handoff from EmulationStation.
-- Mapping of the four input nodes to handheld controls.
-- Vulkan loader and Mali Vulkan ICD functionality.
-- Mocktail startup; Roblox startup, login, or gameplay.
-- Frame rate, input latency, audio, thermal behavior, or sustained stability.
+- Versión exacta de SDL3 y controladores de vídeo compilados.
+- Creación de una ventana SDL3 mediante KMSDRM en este kernel y dispositivo.
+- Transferencia segura y exclusiva del control de pantalla desde EmulationStation.
+- Correspondencia entre los cuatro nodos de entrada y los controles de la consola.
+- Funcionamiento del cargador Vulkan y del ICD Vulkan de Mali.
+- Inicio de Mocktail; inicio de Roblox, inicio de sesión o partidas.
+- Frecuencia de cuadros, latencia de entrada, audio, comportamiento térmico y estabilidad prolongada.
 
-An installed `libvulkan.so.1` alone is not proof of a working Vulkan driver.
+La presencia de `libvulkan.so.1` no demuestra por sí sola que exista un controlador Vulkan funcional.
 
-## Work stages
+## Etapas de trabajo
 
-### 1. Reproducible target diagnostics
+### 1. Diagnóstico reproducible del dispositivo
 
-Run `bash scripts/r36_preflight.sh`. It is read-only and does not install packages, change permissions, stop EmulationStation, open DRM devices, or modify display state.
+Ejecutar `bash scripts/r36_preflight.sh`. Es un script de solo lectura: no instala paquetes, no cambia permisos, no detiene EmulationStation, no abre dispositivos DRM ni modifica el estado de la pantalla.
 
-### 2. Identify SDL3 capabilities without opening the display
+### 2. Identificar las capacidades de SDL3 sin abrir la pantalla
 
-Run `python3 scripts/r36_sdl_probe.py`. It queries SDL version metadata and the compiled-in video-driver list. It deliberately does not call `SDL_Init`, initialize video/input, or access DRM, framebuffer, or input devices.
+Ejecutar `python3 scripts/r36_sdl_probe.py`. Consulta los metadatos de versión de SDL y la lista de controladores de vídeo compilados. Deliberadamente no llama a `SDL_Init`, no inicializa vídeo ni entrada y no accede a dispositivos DRM, framebuffer o entrada.
 
-### 3. Establish the SDL3 display path
+### 3. Establecer la ruta de pantalla de SDL3
 
-If KMSDRM is present, inspect its requirements before any display test. The current Mocktail platform adapter extracts X11 and Wayland native handles only. KMSDRM needs an explicit adapter; it must not be represented as an X11 or Wayland surface. Any display ownership test requires a separately planned EmulationStation handoff and recovery path.
+Si KMSDRM está disponible, inspeccionar sus requisitos antes de realizar cualquier prueba de pantalla. El adaptador de plataforma actual de Mocktail solo extrae identificadores nativos de X11 y Wayland. KMSDRM necesita un adaptador explícito; no debe representarse como una superficie X11 o Wayland. Cualquier prueba de control de pantalla requiere planificar por separado la transferencia de control de EmulationStation y un procedimiento de recuperación.
 
-### 4. Select a graphics path based on evidence
+### 4. Elegir la ruta gráfica según las pruebas
 
-The confirmed starting point is system EGL/OpenGL ES 3.2 through GBM. Test Vulkan independently before enabling the Vulkan/ANGLE path. Backend selection must fail closed; do not silently fall back to software rendering or claim acceleration without device validation.
+El punto de partida confirmado es EGL/OpenGL ES 3.2 del sistema mediante GBM. Vulkan debe probarse de forma independiente antes de habilitar la ruta Vulkan/ANGLE. La selección del backend debe fallar de forma segura: no recurrir silenciosamente al renderizado por software ni afirmar que existe aceleración sin validarla en el dispositivo.
 
-### 5. Add device-specific runtime configuration
+### 5. Añadir configuración específica para el dispositivo
 
-Introduce an opt-in R36 profile only after checking how device profiles and graphics configuration are consumed by the Android guest. Do not change the default profile or impersonate an unrelated device.
+Introducir un perfil R36 opcional solo después de comprobar cómo se utilizan los perfiles de dispositivo y la configuración gráfica dentro del entorno Android. No cambiar el perfil predeterminado ni suplantar otro dispositivo como solución alternativa.
 
-### 6. Validate input, audio, and resources
+### 6. Validar controles, audio y recursos
 
-Identify input devices and SDL gamepad mappings without consuming events from the active frontend. Check audio, memory headroom, and CPU/GPU load. Measure peak resident memory before tuning texture or cache limits.
+Identificar los dispositivos de entrada y sus asignaciones SDL para mandos sin consumir los eventos del frontend activo. Comprobar el audio, la memoria disponible y la carga de CPU/GPU. Medir el uso máximo de memoria antes de ajustar los límites de texturas o caché.
 
-### 7. Run the client and measure performance
+### 7. Ejecutar el cliente y medir el rendimiento
 
-Start the ARM64 Roblox client only after display, graphics, and input paths pass independent tests. Record startup logs, renderer, frame rate, memory, and stability. Do not infer playability from a successful EGL context.
+Iniciar el cliente Roblox ARM64 únicamente después de que las rutas de pantalla, gráficos y entrada superen pruebas independientes. Registrar los logs de inicio, renderizador, frecuencia de cuadros, memoria y estabilidad. No deducir que el juego es viable solo porque se haya creado un contexto EGL.
 
-## Safety constraints
+## Restricciones de seguridad
 
-- Never call `drmSetMaster`, perform a KMS modeset, page flip, or plane update while EmulationStation owns the display.
-- Do not stop EmulationStation for routine diagnostics.
-- Do not change permissions on `/dev/dri` or `/dev/mali0` as a shortcut.
-- Do not replace ArkOS Mali libraries, change `mali-select`, or upgrade system glibc to satisfy a desktop-oriented package.
-- Keep experiments on `r36-port` and make device changes reversible.
-- Do not bundle modified Roblox clients or add executors, injectors, or anti-cheat bypasses.
+- Nunca llamar a `drmSetMaster`, realizar un modeset KMS, un cambio de página o una actualización de planos mientras EmulationStation controle la pantalla.
+- No detener EmulationStation durante los diagnósticos rutinarios.
+- No cambiar los permisos de `/dev/dri` ni de `/dev/mali0` como atajo.
+- No reemplazar las bibliotecas Mali de ArkOS, modificar `mali-select` ni actualizar glibc del sistema para satisfacer un paquete orientado a escritorio.
+- Mantener los experimentos en `r36-port` y hacer reversibles los cambios en la consola.
+- No incluir clientes Roblox modificados ni añadir ejecutores, inyectores o mecanismos para eludir el sistema antitrampas.
 
-## Current development branch
+## Rama de desarrollo actual
 
-Device-specific work is staged on `r36-port`. The upstream-derived `main` branch remains the reference implementation.
+El trabajo específico para el dispositivo se desarrolla en `r36-port`. La rama `main`, derivada del proyecto original, se conserva como referencia.
