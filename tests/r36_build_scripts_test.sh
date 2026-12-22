@@ -22,6 +22,15 @@ grep -q 'SendFrameReleased' "$ROOT/include/runtime/webview_helper_launcher.h"
 grep -q 'ReceiveWebViewFrameMessage' "$ROOT/src/runtime/webview_helper_launcher.cc"
 grep -q 'PassesSeparateFrameSocketOnDescriptor199' "$ROOT/tests/webview_helper_launcher_test.cc"
 bash -n "$ROOT/scripts/r36_link_runtime_sonames.sh"
+set +e
+R36_SYSROOT="$TMP/no-sysroot" bash "$ROOT/scripts/r36_link_runtime_sonames.sh" >"$TMP/link-names.log" 2>&1
+link_status=$?
+set -e
+[ "$link_status" -eq 2 ] || {
+  cat "$TMP/link-names.log" >&2
+  printf 'Expected linker-name preparation exit 2 for missing sysroot; got %s\\n' "$link_status" >&2
+  exit 1
+}
 [ ! -e "$TMP/should-not-build" ] || {
   echo "Build directory was created despite the WebView guard." >&2
   exit 1

@@ -1,6 +1,6 @@
 # WPEPlatform custom integration plan for Mocktail-R36
 
-Status: architecture defined; a standalone Unix frame-transport utility and unit-test target are now present. The transport is not yet connected to the helper, SDL compositor or a WPEPlatform implementation. This is not a working WebView backend.
+Status: architecture defined; standalone frame transport and the helper's descriptor-199 launcher channel are implemented with a process-level test. The WPEPlatform backend and SDL compositor connection are still pending. This is not a working WebView backend.
 
 ## Why the current helper must change
 
@@ -34,13 +34,13 @@ The repository now has:
 
 The utility accepts only AF_UNIX/SOCK_SEQPACKET sockets and implements a versioned little-endian packet with a fixed 64-byte header and up to four plane metadata entries. It passes the plane FDs plus optional rendering fence with SCM_RIGHTS; lifecycle events distinguish FRAME_RENDERED, FRAME_RELEASE (with optional release fence), and FRAME_ERROR. Received FDs are CLOEXEC and are owned by a move-only WebViewFrameMessage that closes them on reset/destruction. The parser rejects wrong socket types, malformed/truncated packets, unknown flags, incorrect FD counts, invalid frame identifiers, unsupported bounds and invalid planes.
 
-The utility has unit tests for descriptor transfer/ownership, acquire/release fences, lifecycle packets, invalid metadata, wrong socket types and malformed packets. It is compiled into Mocktail::WebViewLauncher, but no parent/child socketpair or helper/compositor call site uses it yet. It must not be described as a functioning DMA-BUF overlay until those call sites and on-device tests exist.
+The utility has unit tests for descriptor transfer/ownership, acquire/release fences, lifecycle packets, invalid metadata, wrong socket types and malformed packets. The launcher now creates fd 199 as a separate non-blocking AF_UNIX/SOCK_SEQPACKET pair, inherits it into the child, exposes DrainFrames() and sends FRAME_RENDERED/FRAME_RELEASE/FRAME_ERROR acknowledgements. A process-level test verifies that a helper can send a plane FD and receive both lifecycle acknowledgements. The WPE helper still does not send real WPE buffers, and the parent still does not import or draw frames; this is not yet a functioning overlay.
 
 ## IPC extension
 
 Preserve the existing control/event contract on fd 198 (MOCKTAIL-WEBVIEW 1). Do not overload it with frame traffic.
 
-Add a separate frame socketpair (proposed child descriptor fd 199):
+The launcher now reserves fd 199 for a separate frame socketpair. The control channel on fd 198 is unchanged:
 - FRAME_READY: frame sequence, logical surface generation, dimensions, DRM pixel format, plane count, per-plane stride/offset, modifier and acquire-fence metadata; pass plane FDs and the rendering-fence FD (when present) using SCM_RIGHTS.
 - FRAME_RENDERED: parent acknowledgement that the frame has been submitted for presentation; the helper calls wpe_view_buffer_rendered() on its GLib main context.
 - FRAME_RELEASE: parent acknowledgement that GPU sampling has completed; optionally pass a native release-fence FD using SCM_RIGHTS, then the helper sets the WPEBuffer release fence and calls wpe_view_buffer_released().

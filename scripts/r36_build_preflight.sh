@@ -140,7 +140,7 @@ for header in \
 done
 
 section "BIBLIOTECAS ARM64"
-for linker_name in libcurl.so libssl.so libcrypto.so libyaml.so \
+for linker_name in libcurl.so libssl.so libcrypto.so libyaml-0.so libyaml.so \
                    libminizip.so libcapstone.so libutf8proc.so \
                    libfontconfig.so libgio-2.0.so libglib-2.0.so; do
   found_link=0
