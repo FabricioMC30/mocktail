@@ -73,23 +73,35 @@ La plataforma ahora modela `NativeWindowSystem::kKmsDrm` y extrae de las propied
 
 Esta modificación solo elimina el rechazo genérico de la ventana KMSDRM en la capa de plataforma. No crea una superficie EGL, no conecta todavía ANGLE al GBM de SDL y no presenta fotogramas.
 
-### 4. Establecer la ruta de pantalla y el ciclo de vida gráfico
+### 4. Verificar el contrato de ventana nativa
+
+Se añadió `tests/r36_native_window_descriptor_test.cc` y su registro en CMake/CTest. Las pruebas cubren:
+- Descriptor KMSDRM completo con FD y GBM no nulos.
+- Rechazo de FD o GBM ausentes.
+- Conservación de los contratos X11 y Wayland.
+- Rechazo de sistemas de ventana desconocidos.
+
+El código también valida que el FD DRM devuelto por SDL quepa en un `int` antes de convertirlo. Esto evita aceptar un descriptor truncado.
+
+Estas son pruebas unitarias del contrato de datos. No crean una ventana KMSDRM, no abren DRM, no hacen modeset y no validan presentación.
+
+### 5. Establecer la ruta de pantalla y el ciclo de vida gráfico
 
 Inspeccionar el backend gráfico para decidir cómo se comparte el GBM device y cómo se crea/presenta una superficie EGL sin competir con SDL. Cualquier prueba que cree una ventana KMSDRM o tome el control de pantalla requiere planificar por separado la transferencia de control de EmulationStation y un procedimiento de recuperación.
 
-### 5. Elegir la ruta gráfica según las pruebas
+### 6. Elegir la ruta gráfica según las pruebas
 
 El punto de partida confirmado es EGL/OpenGL ES 3.2 del sistema mediante GBM en el render node. Vulkan debe probarse de forma independiente antes de habilitar la ruta Vulkan/ANGLE. La selección del backend debe fallar de forma segura: no recurrir silenciosamente al renderizado por software ni afirmar que existe aceleración sin validarla en el dispositivo.
 
-### 6. Añadir configuración específica para el dispositivo
+### 7. Añadir configuración específica para el dispositivo
 
 Introducir un perfil R36 opcional solo después de comprobar cómo se utilizan los perfiles de dispositivo y la configuración gráfica dentro del entorno Android. No cambiar el perfil predeterminado ni suplantar otro dispositivo como solución alternativa.
 
-### 7. Validar controles, audio y recursos
+### 8. Validar controles, audio y recursos
 
 Identificar los dispositivos de entrada y sus asignaciones SDL para mandos sin consumir los eventos del frontend activo. Comprobar el audio, la memoria disponible y la carga de CPU/GPU. Medir el uso máximo de memoria antes de ajustar los límites de texturas o caché.
 
-### 8. Ejecutar el cliente y medir el rendimiento
+### 9. Ejecutar el cliente y medir el rendimiento
 
 Iniciar el cliente Roblox ARM64 únicamente después de que las rutas de pantalla, gráficos y entrada superen pruebas independientes. Registrar los logs de inicio, renderizador, frecuencia de cuadros, memoria y estabilidad. No deducir que el juego es viable solo porque se haya creado un contexto EGL.
 
