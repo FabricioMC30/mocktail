@@ -1,4 +1,5 @@
 #include "window/window.h"
+#include "runtime/webview_frame_bridge.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_video.h>
@@ -14,12 +15,14 @@
 #include <cstring>
 #include <filesystem>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "mocktail/graphics/angle_probe.h"
 #include "mocktail/graphics/gles_text_overlay_compositor.h"
+#include "mocktail/graphics/gles_dma_buf_webview_compositor.h"
 #include "mocktail/graphics/present_mode_policy.h"
 #include "mocktail/platform/display_refresh_capabilities.h"
 #include "mocktail/platform/sdl_application_metadata.h"
@@ -171,6 +174,12 @@ static std::unique_ptr<WindowTextInputOwner> g_text_input_owner;
 static std::unique_ptr<SdlPointerCaptureBackend> g_pointer_capture_backend;
 static std::unique_ptr<WindowPointerCaptureOwner> g_pointer_capture_owner;
 static std::unique_ptr<graphics::GlesTextOverlayCompositor> g_gles_text_overlay;
+static std::unique_ptr<graphics::GlesDmaBufWebViewCompositor>
+    g_gles_webview_overlay;
+static std::mutex g_webview_frame_source_mutex;
+static runtime::WebViewDmaBufFrameSource g_webview_frame_source;
+static std::uint64_t g_webview_frame_source_generation = 0;
+static std::uint64_t g_webview_overlay_bound_generation = 0;
 static bool g_auto_angle_retry_attempted = false;
 static std::filesystem::path g_window_state_path;
 
@@ -1712,6 +1721,32 @@ void ClearPlatformEventFilter() {
   g_platform_event_observer.ClearFilter();
 }
 
+bool SetWebViewFrameSource(
+    const runtime::WebViewDmaBufFrameSource& source) {
+  if (source.visible == nullptr || source.acquire == nullptr ||
+      source.rendered == nullptr || source.released == nullptr ||
+      source.error == nullptr) {
+    return false;
+  }
+  std::lock_guard<std::mutex> lock(g_webview_frame_source_mutex);
+  g_webview_frame_source = source;
+  ++g_webview_frame_source_generation;
+  if (g_webview_frame_source_generation == 0) {
+    ++g_webview_frame_source_generation;
+  }
+  return true;
+}
+
+void ClearWebViewFrameSource() {
+  std::lock_guard<std::mutex> lock(g_webview_frame_source_mutex);
+  g_webview_frame_source = {};
+  ++g_webview_frame_source_generation;
+  if (g_webview_frame_source_generation == 0) {
+    ++g_webview_frame_source_generation;
+  }
+}
+
+
 
 bool SetMouseLockQueryCallback(MouseLockQueryCallback callback, void* context) {
   return g_pointer_capture_owner != nullptr &&
@@ -1860,6 +1895,30 @@ bool SwapBuffers() {
         std::make_unique<graphics::GlesTextOverlayCompositor>(source);
   }
   (void)g_gles_text_overlay->Draw(g_state.sdl_window);
+
+  runtime::WebViewDmaBufFrameSource frame_source;
+  std::uint64_t frame_source_generation = 0;
+  {
+    std::lock_guard<std::mutex> lock(g_webview_frame_source_mutex);
+    frame_source = g_webview_frame_source;
+    frame_source_generation = g_webview_frame_source_generation;
+  }
+  if (g_webview_overlay_bound_generation != frame_source_generation) {
+    g_gles_webview_overlay.reset();
+    graphics::GlesDmaBufWebViewSource source;
+    source.visible = frame_source.visible;
+    source.acquire = frame_source.acquire;
+    source.rendered = frame_source.rendered;
+    source.released = frame_source.released;
+    source.error = frame_source.error;
+    g_gles_webview_overlay =
+        std::make_unique<graphics::GlesDmaBufWebViewCompositor>(source);
+    g_webview_overlay_bound_generation = frame_source_generation;
+  }
+  if (g_gles_webview_overlay != nullptr) {
+    (void)g_gles_webview_overlay->Draw(g_state.sdl_window,
+                                       g_state.egl_display);
+  }
 
   if (!SDL_GL_SwapWindow(g_state.sdl_window)) {
     fprintf(stderr, "  [window] SDL_GL_SwapWindow failed: %s\n",
@@ -2637,6 +2696,8 @@ void Shutdown() {
   // PresentLifecycleGate has drained every compositor call. If the render
   // context is on another thread, destroying that context releases its GL
   // resources below.
+  g_gles_webview_overlay.reset();
+  g_webview_overlay_bound_generation = 0;
   g_gles_text_overlay.reset();
   if (!g_state.direct_vulkan && g_state.egl_context != nullptr) {
     SDL_GL_MakeCurrent(g_state.sdl_window, nullptr);

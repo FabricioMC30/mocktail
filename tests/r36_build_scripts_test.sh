@@ -76,4 +76,9 @@ grep -q 'Experimental WPEPlatform source and probe' "$ROOT/docs/r36/WPE_CUSTOM_P
 bash -n "$ROOT/scripts/r36_bundle_runtime_deps.sh"
 grep -q 'r36_bundle_runtime_deps.sh' "$ROOT/scripts/build_r36.sh"
 grep -Fq 'INSTALL_RPATH "\$ORIGIN"' "$ROOT/CMakeLists.txt"
+grep -q 'webview_frame_bridge.cc' "$ROOT/CMakeLists.txt"
+grep -q 'SetWebViewFrameSource(frame_source)' "$ROOT/src/runtime/roblox_experience_composition.cc"
+grep -q 'GlesDmaBufWebViewCompositor' "$ROOT/src/window/window.cc"
+grep -q 'gles_dma_buf_webview_compositor.cc' "$ROOT/cmake/MocktailPlatformGraphics.cmake"
+
 echo "R36 build guards and read-only preflight tests passed."

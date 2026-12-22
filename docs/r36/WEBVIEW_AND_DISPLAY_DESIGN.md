@@ -19,3 +19,8 @@ Official references:
 
 
 The standalone transport API is `mocktail::runtime::SendWebViewFrameReady`, `SendWebViewFrameEvent` and `ReceiveWebViewFrameMessage`. It is built into `Mocktail::WebViewLauncher`; the launcher now passes a separate non-blocking frame socket at child fd 199 and exposes DrainFrames()/lifecycle acknowledgements. Unit tests cover descriptor inheritance and the two-phase frame acknowledgement. The WPE helper has not yet connected real WPEBuffer objects, and the SDL renderer does not yet import or draw the frames.
+
+
+## Current DMA-BUF rendering boundary
+
+The optional SDL GLES path imports only single-plane 32-bit RGB DMA-BUFs and composites them immediately before the existing game-surface swap. It retains WPE buffers until a GLES sync fence completes. This is an experimental first format path; multi-plane YUV and other pixel layouts are rejected instead of being misinterpreted. No R36/Mali runtime verification has been performed.

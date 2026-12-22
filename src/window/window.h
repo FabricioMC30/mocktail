@@ -13,6 +13,9 @@
 #include "window/window_text_input_owner.h"
 
 namespace mocktail {
+namespace runtime {
+struct WebViewDmaBufFrameSource;
+}
 namespace window {
 
 using PreTextInputPumpCallback = bool (*)(void* context);
@@ -80,6 +83,9 @@ bool SetPlatformEventObserver(PlatformEventObserver observer, void* context);
 void ClearPlatformEventObserver();
 bool SetPlatformEventFilter(PlatformEventFilter filter, void* context);
 void ClearPlatformEventFilter();
+bool SetWebViewFrameSource(
+    const runtime::WebViewDmaBufFrameSource& source);
+void ClearWebViewFrameSource();
 
 // Applies MouseBehavior.LockCenter through SDL relative mouse mode.
 bool SetMouseLockQueryCallback(MouseLockQueryCallback callback, void* context);

@@ -120,6 +120,19 @@ target_compile_features(mocktail_gles_text_overlay PUBLIC cxx_std_17)
 mocktail_apply_compile_options(mocktail_gles_text_overlay)
 add_library(Mocktail::GlesTextOverlay ALIAS mocktail_gles_text_overlay)
 
+add_library(mocktail_gles_webview_overlay STATIC
+  ${MOCKTAIL_PLATFORM_GRAPHICS_ROOT}/src/graphics/gles_dma_buf_webview_compositor.cc
+)
+target_include_directories(mocktail_gles_webview_overlay
+  PUBLIC ${MOCKTAIL_PLATFORM_GRAPHICS_ROOT}/include
+  PRIVATE ${MOCKTAIL_GLES3_INCLUDE_DIR}
+)
+target_link_libraries(mocktail_gles_webview_overlay PUBLIC SDL3::SDL3)
+target_compile_features(mocktail_gles_webview_overlay PUBLIC cxx_std_17)
+mocktail_apply_compile_options(mocktail_gles_webview_overlay)
+add_library(Mocktail::GlesWebViewOverlay ALIAS mocktail_gles_webview_overlay)
+
+
 add_library(mocktail_sdl_vulkan_wsi STATIC
   ${MOCKTAIL_PLATFORM_GRAPHICS_ROOT}/src/graphics/sdl_vulkan_wsi.cc
   ${MOCKTAIL_PLATFORM_GRAPHICS_ROOT}/src/graphics/android_vulkan_wsi_adapter.cc

@@ -15,6 +15,7 @@
 #include "runtime/external_launch_broker.h"
 #include "runtime/roblox_launch_uri.h"
 #include "runtime/webview_helper_launcher.h"
+#include "runtime/webview_frame_bridge.h"
 #include "window/window.h"
 
 namespace mocktail {
@@ -732,6 +733,22 @@ Status RobloxExperienceComposition::OpenWebSurface(
     web_surface_logical_generation_ = logical_generation;
     web_surface_logical_exit_observer_ = std::move(exit_observer);
   }
+  SetWebViewFrameBridgeProcess(current);
+  SetWebViewFrameBridgeVisible(presentation.visible);
+  const runtime::WebViewDmaBufFrameSource frame_source{
+      &mocktail_webview_frame_visible,
+      &mocktail_webview_frame_acquire,
+      &mocktail_webview_frame_rendered,
+      &mocktail_webview_frame_released,
+      &mocktail_webview_frame_error};
+  (void)window::SetWebViewFrameSource(frame_source);
+  const runtime::WebViewDmaBufFrameSource frame_source{
+      &mocktail_webview_frame_visible,
+      &mocktail_webview_frame_acquire,
+      &mocktail_webview_frame_rendered,
+      &mocktail_webview_frame_released,
+      &mocktail_webview_frame_error};
+  (void)window::SetWebViewFrameSource(frame_source);
   if (superseded_observer.valid()) {
     superseded_observer.on_exit(superseded_observer.context.get());
   }
@@ -748,6 +765,9 @@ Status RobloxExperienceComposition::OpenWebSurface(
 Status RobloxExperienceComposition::CloseWebSurface() {
   std::lock_guard<std::mutex> operation_lock(web_surface_operation_mutex_);
   (void)SetWebSurfaceInputEnabled(false);
+  SetWebViewFrameBridgeVisible(false);
+  SetWebViewFrameBridgeProcess(nullptr);
+  window::ClearWebViewFrameSource();
   std::shared_ptr<WebViewHelperProcess> process;
   WebViewHelperExitObserver exit_observer;
   {
@@ -948,6 +968,9 @@ void RobloxExperienceComposition::HandleWebSurfaceExit(
     }
   }
   (void)SetWebSurfaceInputEnabled(false, process_generation);
+  SetWebViewFrameBridgeVisible(false);
+  SetWebViewFrameBridgeProcess(nullptr);
+  window::ClearWebViewFrameSource();
 
   WebViewHelperExitObserver exit_observer;
   {
@@ -1017,6 +1040,7 @@ Status RobloxExperienceComposition::DispatchWebViewMutate(
     if (!process->SetVisible(*request.is_visible)) {
       return Unavailable("could not update WebView window visibility");
     }
+    SetWebViewFrameBridgeVisible(*request.is_visible);
     if (!composition->SetWebSurfaceInputEnabled(*request.is_visible)) {
       std::fprintf(stderr, "  [webview] input filter could not be updated\\n");
     }
@@ -1158,6 +1182,7 @@ Status RobloxExperienceComposition::DispatchBrowserServiceConfig(
     if (!process->SetVisible(*request.visible)) {
       return Unavailable("could not update BrowserService visibility");
     }
+    SetWebViewFrameBridgeVisible(*request.visible);
     if (!composition->SetWebSurfaceInputEnabled(*request.visible)) {
       std::fprintf(stderr, "  [browser] input filter could not be updated\\n");
     }
@@ -1859,6 +1884,9 @@ GameSessionUpdateResult RobloxExperienceComposition::SurfaceDestroyed(
 
 Status RobloxExperienceComposition::Shutdown() {
   (void)SetWebSurfaceInputEnabled(false);
+  SetWebViewFrameBridgeVisible(false);
+  SetWebViewFrameBridgeProcess(nullptr);
+  window::ClearWebViewFrameSource();
   std::lock_guard<std::mutex> surface_operation_lock(surface_operation_mutex_);
   std::unique_ptr<RobloxExperienceLaunchBridge> bridge;
   std::unique_ptr<RobloxWebViewBridge> web_view_bridge;

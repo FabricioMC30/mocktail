@@ -124,3 +124,12 @@ The helper's retry banner and toolbar are GTK-only; replace them with a small WP
 6. Measure frame time, memory, CPU/GPU load, thermals and stability with a running experience.
 
 Do not implement WPE DRM presentation in parallel with SDL KMSDRM. Do not build the Ports installer until display and WebView failure paths are recoverable.
+
+
+## SDL DMA-BUF compositor status
+
+The parent now has an opt-in-at-runtime SDL GLES compositor in `src/graphics/gles_dma_buf_webview_compositor.cc`. It imports a DMA-BUF with `EGL_EXT_image_dma_buf_import` and `GL_OES_EGL_image`, draws it into the existing game backbuffer immediately before `SDL_GL_SwapWindow`, and returns WPE's separate rendered/released acknowledgements using GLES sync objects. It does not create another SDL window, EGL display, DRM mode or DRM master.
+
+The initial import path intentionally accepts only one-plane 32-bit RGB formats (ARGB8888, XRGB8888, ABGR8888, XBGR8888). Multi-plane YUV, unsupported modifiers and driver-specific layouts are rejected with a frame error and released safely. The code is present but has not been compiled against the R36 sysroot or exercised on the Mali-G31, so the actual import extension availability, format compatibility and visible presentation remain unverified.
+
+The frame bridge keeps received SCM_RIGHTS FDs alive until the GLES sampling fence signals. The current WPE surface does not claim production readiness: the Roblox cookie store, CAPTCHA, WKHybrid bridge, BrowserService semantics and complete text-input method context still need to be preserved when the production WPE helper replaces the existing GTK helper.

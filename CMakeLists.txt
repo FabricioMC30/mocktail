@@ -589,7 +589,8 @@ target_link_libraries(mocktail_window PUBLIC
   Mocktail::SdlVulkanWsi
   SDL3::SDL3
   ${CMAKE_DL_LIBS}
-  PRIVATE Mocktail::Runtime Mocktail::GlesTextOverlay Mocktail::GraphicsFoundation
+  PRIVATE Mocktail::Runtime Mocktail::GlesTextOverlay
+          Mocktail::GlesWebViewOverlay Mocktail::GraphicsFoundation
 )
 
 add_library(mocktail_roblox_output_device_runtime STATIC
@@ -622,6 +623,7 @@ include(${CMAKE_SOURCE_DIR}/cmake/MocktailInput.cmake)
 
 add_library(mocktail_experience_runtime STATIC
   src/runtime/jnivm_platform_web_callbacks.cc
+  src/runtime/webview_frame_bridge.cc
   src/runtime/roblox_experience_composition.cc
   src/runtime/roblox_fresh_game_launch_controller.cc
   src/runtime/roblox_platform_web_symbols.cc
