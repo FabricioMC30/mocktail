@@ -297,6 +297,57 @@ TEST(WebViewHelperLauncherTest, DrainsChildEventsWithoutBlocking) {
   EXPECT_TRUE(result.process->RequestClose());
 }
 
+TEST(WebViewHelperLauncherTest, ExchangesFramesAndLifecycleAcksOnDescriptor199) {
+  TemporaryDirectory temporary;
+  ASSERT_FALSE(temporary.path().empty());
+  const std::filesystem::path helper = temporary.path() / "fake-helper";
+  const std::filesystem::path marker = temporary.path() / "frame-acks";
+  ASSERT_TRUE(WriteExecutable(
+      helper,
+      "#!/usr/bin/env python3\n"
+      "import array, pathlib, socket, struct, os\n"
+      "s = socket.socket(fileno=199)\n"
+      "r, w = os.pipe()\n"
+      "header = struct.pack('<4sHHIIQQIIIIQII', b'MWFR', 1, 1, 72, 1, 17, 4, 16, 16, 0x34325241, 1, 0, 0, 0)\n"
+      "packet = header + struct.pack('<II', 64, 0)\n"
+      "s.sendmsg([packet], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array('i', [r]))])\n"
+      "os.close(r); os.close(w)\n"
+      "rendered = s.recv(128)\n"
+      "released = s.recv(128)\n"
+      "assert len(rendered) == 64 and struct.unpack_from('<H', rendered, 6)[0] == 2\n"
+      "assert len(released) == 64 and struct.unpack_from('<H', released, 6)[0] == 3\n"
+      "pathlib.Path('" + marker.string() + "').write_text('ok')\n"));
+  const WebViewHelperLaunchResult result =
+      LaunchWebViewHelper(helper, "https://www.roblox.com/login");
+  ASSERT_TRUE(result) << result.error;
+  ASSERT_NE(result.process, nullptr);
+
+  std::vector<WebViewFrameMessage> frames;
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  while (frames.empty() && std::chrono::steady_clock::now() < deadline) {
+    ASSERT_TRUE(result.process->DrainFrames(&frames));
+    if (frames.empty()) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+  }
+  ASSERT_EQ(frames.size(), 1U);
+  EXPECT_EQ(frames[0].type, WebViewFrameMessageType::kFrameReady);
+  EXPECT_EQ(frames[0].frame.frame_id, 17U);
+  EXPECT_EQ(frames[0].frame.surface_generation, 4U);
+  EXPECT_EQ(frames[0].frame.width, 16U);
+  EXPECT_EQ(frames[0].frame.height, 16U);
+  ASSERT_EQ(frames[0].plane_fds.size(), 1U);
+  EXPECT_GE(frames[0].plane_fds[0], 0);
+
+  ASSERT_TRUE(result.process->SendFrameRendered(17, 4));
+  ASSERT_TRUE(result.process->SendFrameReleased(17, 4));
+  EXPECT_TRUE(WaitForFile(marker, std::chrono::seconds(2)));
+  EXPECT_EQ(ReadFile(marker), "ok");
+  EXPECT_TRUE(WaitForProcessToBeReaped(result.process_id,
+                                       std::chrono::seconds(2)));
+}
+
 TEST(WebViewHelperLauncherTest, SendsUrlOnStdinWithoutArguments) {
   TemporaryDirectory temporary;
   ASSERT_FALSE(temporary.path().empty());

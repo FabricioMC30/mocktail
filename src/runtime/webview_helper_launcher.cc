@@ -1,6 +1,7 @@
 #include "runtime/webview_helper_launcher.h"
 
 #include "runtime/helper_environment.h"
+#include "runtime/webview_frame_transport.h"
 
 #include <arpa/inet.h>
 #include <curl/curl.h>
@@ -43,6 +44,7 @@ struct WebViewHelperProcess::State {
   std::atomic<pid_t> child{-1};
   std::mutex control_mutex;
   int control_descriptor = -1;
+  int frame_descriptor = -1;
   std::deque<WebViewHelperEvent> pending_events;
   std::string receive_buffer;
   bool tcp = false;
@@ -51,6 +53,9 @@ struct WebViewHelperProcess::State {
   ~State() {
     if (control_descriptor >= 0) {
       close(control_descriptor);
+    }
+    if (frame_descriptor >= 0) {
+      close(frame_descriptor);
     }
   }
 };
@@ -450,6 +455,10 @@ void CloseControlDescriptor(WebViewHelperProcess::State* state) {
   if (state->control_descriptor >= 0) {
     close(state->control_descriptor);
     state->control_descriptor = -1;
+  }
+  if (state->frame_descriptor >= 0) {
+    close(state->frame_descriptor);
+    state->frame_descriptor = -1;
   }
 }
 
@@ -983,6 +992,63 @@ bool WebViewHelperProcess::DrainEvents(
   }
 }
 
+bool WebViewHelperProcess::DrainFrames(
+    std::vector<WebViewFrameMessage>* frames) const {
+  if (state_ == nullptr || frames == nullptr) return false;
+  std::lock_guard<std::mutex> lock(state_->control_mutex);
+  if (state_->frame_descriptor < 0 ||
+      state_->child.load(std::memory_order_acquire) <= 0) return false;
+
+  for (std::size_t count = 0; count < kMaximumWebViewFramesPerDrain; ++count) {
+    WebViewFrameMessage message;
+    std::string error;
+    errno = 0;
+    if (!ReceiveWebViewFrameMessage(state_->frame_descriptor, &message,
+                                    &error)) {
+      if (errno == EAGAIN || errno == EWOULDBLOCK) return true;
+      return false;
+    }
+    if (message.type != WebViewFrameMessageType::kFrameReady) return false;
+    frames->push_back(std::move(message));
+  }
+  return true;
+}
+
+bool WebViewHelperProcess::SendFrameRendered(
+    std::uint64_t frame_id, std::uint64_t surface_generation) const {
+  if (state_ == nullptr) return false;
+  std::lock_guard<std::mutex> lock(state_->control_mutex);
+  if (state_->frame_descriptor < 0 ||
+      state_->child.load(std::memory_order_acquire) <= 0) return false;
+  return SendWebViewFrameEvent(
+      state_->frame_descriptor, WebViewFrameMessageType::kFrameRendered,
+      frame_id, surface_generation);
+}
+
+bool WebViewHelperProcess::SendFrameReleased(
+    std::uint64_t frame_id, std::uint64_t surface_generation,
+    int release_fence_fd) const {
+  if (state_ == nullptr) return false;
+  std::lock_guard<std::mutex> lock(state_->control_mutex);
+  if (state_->frame_descriptor < 0 ||
+      state_->child.load(std::memory_order_acquire) <= 0) return false;
+  return SendWebViewFrameEvent(
+      state_->frame_descriptor, WebViewFrameMessageType::kFrameRelease,
+      frame_id, surface_generation, 0, release_fence_fd);
+}
+
+bool WebViewHelperProcess::SendFrameError(
+    std::uint64_t frame_id, std::uint64_t surface_generation,
+    std::uint32_t error_code) const {
+  if (state_ == nullptr) return false;
+  std::lock_guard<std::mutex> lock(state_->control_mutex);
+  if (state_->frame_descriptor < 0 ||
+      state_->child.load(std::memory_order_acquire) <= 0) return false;
+  return SendWebViewFrameEvent(
+      state_->frame_descriptor, WebViewFrameMessageType::kFrameError,
+      frame_id, surface_generation, error_code);
+}
+
 bool WebViewHelperProcess::RequestClose() const {
   const pid_t child = process_id();
   if (child <= 0) {
@@ -1048,14 +1114,43 @@ WebViewHelperLaunchResult LaunchWebViewHelper(
     return result;
   }
   ScopedFileDescriptor parent_control(control_descriptors[0]);
-  const ScopedFileDescriptor child_control(control_descriptors[1]);
-  if (child_control.get() == kWebViewHelperControlDescriptor) {
-    const int descriptor_flags = fcntl(child_control.get(), F_GETFD);
-    if (descriptor_flags < 0 || fcntl(child_control.get(), F_SETFD,
-                                      descriptor_flags & ~FD_CLOEXEC) != 0) {
-      result.error = "cannot prepare private webview control channel";
-      return result;
+  const ScopedFileDescriptor child_control_raw(control_descriptors[1]);
+
+  int frame_descriptors[2] = {-1, -1};
+  if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0,
+                 frame_descriptors) != 0) {
+    result.error = "cannot create private webview frame channel";
+    return result;
+  }
+  ScopedFileDescriptor parent_frames(frame_descriptors[0]);
+  const ScopedFileDescriptor child_frames_raw(frame_descriptors[1]);
+
+  auto set_nonblocking = [](int descriptor) {
+    const int flags = fcntl(descriptor, F_GETFL);
+    return flags >= 0 && fcntl(descriptor, F_SETFL, flags | O_NONBLOCK) == 0;
+  };
+  if (!set_nonblocking(parent_frames.get()) ||
+      !set_nonblocking(child_frames_raw.get())) {
+    result.error = "cannot prepare non-blocking webview frame channel";
+    return result;
+  }
+
+  auto duplicate_for_child = [](int descriptor) {
+    const int duplicate =
+        fcntl(descriptor, F_DUPFD, kWebViewHelperFrameDescriptor + 1);
+    if (duplicate < 0) return -1;
+    const int flags = fcntl(duplicate, F_GETFD);
+    if (flags < 0 || fcntl(duplicate, F_SETFD, flags | FD_CLOEXEC) != 0) {
+      close(duplicate);
+      return -1;
     }
+    return duplicate;
+  };
+  const ScopedFileDescriptor child_control(duplicate_for_child(child_control_raw.get()));
+  const ScopedFileDescriptor child_frames(duplicate_for_child(child_frames_raw.get()));
+  if (child_control.get() < 0 || child_frames.get() < 0) {
+    result.error = "cannot reserve private webview child descriptors";
+    return result;
   }
 
   std::string request = EncodeRequest(normalized_url);
@@ -1091,13 +1186,24 @@ WebViewHelperLaunchResult LaunchWebViewHelper(
         posix_spawn_file_actions_addclose(&actions, parent_control.get());
   }
   if (spawn_status == 0) {
+    spawn_status =
+        posix_spawn_file_actions_addclose(&actions, parent_frames.get());
+  }
+  if (spawn_status == 0) {
     spawn_status = posix_spawn_file_actions_adddup2(
         &actions, child_control.get(), kWebViewHelperControlDescriptor);
   }
-  if (spawn_status == 0 &&
-      child_control.get() != kWebViewHelperControlDescriptor) {
+  if (spawn_status == 0) {
+    spawn_status = posix_spawn_file_actions_adddup2(
+        &actions, child_frames.get(), kWebViewHelperFrameDescriptor);
+  }
+  if (spawn_status == 0) {
     spawn_status =
         posix_spawn_file_actions_addclose(&actions, child_control.get());
+  }
+  if (spawn_status == 0) {
+    spawn_status =
+        posix_spawn_file_actions_addclose(&actions, child_frames.get());
   }
 
   pid_t child = -1;
@@ -1117,6 +1223,7 @@ WebViewHelperLaunchResult LaunchWebViewHelper(
   auto process_state = std::make_shared<WebViewHelperProcess::State>();
   process_state->child.store(child, std::memory_order_release);
   process_state->control_descriptor = parent_control.release();
+  process_state->frame_descriptor = parent_frames.release();
   const int reaper_status =
       StartDetachedChildReaper(child, process_state, std::move(exit_observer));
   if (reaper_status != 0) {

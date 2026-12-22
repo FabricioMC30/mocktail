@@ -1,6 +1,8 @@
 #ifndef MOCKTAIL_RUNTIME_WEBVIEW_HELPER_LAUNCHER_H_
 #define MOCKTAIL_RUNTIME_WEBVIEW_HELPER_LAUNCHER_H_
 
+#include "runtime/webview_frame_transport.h"
+
 #include <sys/types.h>
 
 #include <chrono>
@@ -28,6 +30,8 @@ inline constexpr std::size_t kMaximumWebViewEventPacketBytes =
 // descriptor in the helper. It is never exposed through argv or the
 // environment and is closed automatically when either process exits.
 inline constexpr int kWebViewHelperControlDescriptor = 198;
+inline constexpr int kWebViewHelperFrameDescriptor = 199;
+inline constexpr std::size_t kMaximumWebViewFramesPerDrain = 3;
 
 enum class WebViewHelperControlOperation : unsigned char {
   kLoadUrl = 1,
@@ -98,6 +102,17 @@ class WebViewHelperProcess final {
   bool ClearRobloxCookie() const;
   bool WaitUntilReady(std::chrono::milliseconds timeout) const;
   bool DrainEvents(std::vector<WebViewHelperEvent>* events) const;
+  // Receives up to three FRAME_READY messages without blocking. Each message
+  // owns its received plane/fence FDs until reset or destruction.
+  bool DrainFrames(std::vector<WebViewFrameMessage>* frames) const;
+  bool SendFrameRendered(std::uint64_t frame_id,
+                         std::uint64_t surface_generation) const;
+  bool SendFrameReleased(std::uint64_t frame_id,
+                         std::uint64_t surface_generation,
+                         int release_fence_fd = -1) const;
+  bool SendFrameError(std::uint64_t frame_id,
+                      std::uint64_t surface_generation,
+                      std::uint32_t error_code) const;
   bool RequestClose() const;
 
  private:
