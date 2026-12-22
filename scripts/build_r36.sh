@@ -32,6 +32,9 @@ cmake -S "$ROOT" -B "$BUILD_DIR" -G Ninja \
   -DCMAKE_INSTALL_PREFIX=/usr \
   -DBUILD_TESTING=OFF \
   -DMOCKTAIL_R36_TARGET=ON \
+  -DMOCKTAIL_R36_ALLOW_INCOMPLETE_WEBVIEW=ON \
+  -DMOCKTAIL_R36_SDL3_VERSION=3.4.20 \
+  -DMOCKTAIL_R36_SDL3_TTF_VERSION=3.2.2 \
   -DMOCKTAIL_BUILD_DESKTOP_WEBVIEW_HELPER=OFF \
   -DMOCKTAIL_BUILD_DESKTOP_FAILURE_DIALOG=OFF \
   -DMOCKTAIL_BUILD_FREEBSD_SOCKET_HELPER=OFF
@@ -60,7 +63,7 @@ done
 
 mkdir -p "$ROOT/dist"
 tar -C "$STAGE_DIR" -czf "$ROOT/dist/mocktail-r36-arm64-EXPERIMENTAL.tar.gz" .
-sha256sum "$ROOT/dist/mocktail-r36-arm64-rootfs.tar.gz" \
+sha256sum "$ROOT/dist/mocktail-r36-arm64-EXPERIMENTAL.tar.gz" \
   > "$ROOT/dist/mocktail-r36-arm64-rootfs.tar.gz.sha256"
 
 printf '\nPaquete de staging creado:\n%s\n' \
