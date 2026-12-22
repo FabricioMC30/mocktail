@@ -11,7 +11,7 @@ JOBS="${R36_BUILD_JOBS:-2}"
 ALLOW_INCOMPLETE_WEBVIEW="${R36_ALLOW_INCOMPLETE_WEBVIEW:-0}"
 
 if [ "$ALLOW_INCOMPLETE_WEBVIEW" != "1" ]; then
-  printf '%s\\n' "BLOQUEADO: falta implementar WPE WebView; no se genera paquete instalable." "Usa R36_ALLOW_INCOMPLETE_WEBVIEW=1 solo para pruebas ABI experimentales." >&2
+  echo "BLOQUEADO: falta implementar WPE WebView; no se genera paquete instalable. Usa R36_ALLOW_INCOMPLETE_WEBVIEW=1 solo para pruebas ABI experimentales." >&2
   exit 4
 fi
 if [ ! -d "$SYSROOT" ]; then
@@ -64,8 +64,8 @@ done
 mkdir -p "$ROOT/dist"
 tar -C "$STAGE_DIR" -czf "$ROOT/dist/mocktail-r36-arm64-EXPERIMENTAL.tar.gz" .
 sha256sum "$ROOT/dist/mocktail-r36-arm64-EXPERIMENTAL.tar.gz" \
-  > "$ROOT/dist/mocktail-r36-arm64-rootfs.tar.gz.sha256"
+  > "$ROOT/dist/mocktail-r36-arm64-EXPERIMENTAL.tar.gz.sha256"
 
 printf '\nPaquete de staging creado:\n%s\n' \
-  "$ROOT/dist/mocktail-r36-arm64-rootfs.tar.gz"
+  "$ROOT/dist/mocktail-r36-arm64-EXPERIMENTAL.tar.gz"
 printf 'EXPERIMENTAL_NOT_INSTALLABLE: WebView, DRM, entrada, audio y experiencia real no validados.\n'
