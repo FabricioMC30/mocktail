@@ -52,4 +52,9 @@ grep -q 'No se inició ninguna compilación ni se modificó ArkOS' "$TMP/preflig
   exit 1
 }
 
+grep -q 'MOCKTAIL_BUILD_R36_WPE_PROBE' "$ROOT/CMakeLists.txt"
+grep -q 'mocktail_r36_wpe_probe' "$ROOT/CMakeLists.txt"
+grep -q 'wpe_buffer_dma_buf_get_fd' "$ROOT/src/webview/r36/mocktail_wpe_platform.cc"
+grep -q 'Experimental WPEPlatform source and probe' "$ROOT/docs/r36/WPE_CUSTOM_PLATFORM_IMPLEMENTATION.md"
+
 echo "R36 build guards and read-only preflight tests passed."

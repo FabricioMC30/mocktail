@@ -131,16 +131,18 @@ int main() {
   }
 
   std::string url;
-  std::string error;
-  if (!mocktail::runtime::DecodeWebViewRequest(request, &url, &error)) {
-    g_printerr("R36 WPE probe rejected the initial URL: %s\n", error.c_str());
+  std::string decode_error;
+  if (!mocktail::runtime::DecodeWebViewRequest(request, &url, &decode_error)) {
+    g_printerr("R36 WPE probe rejected the initial URL: %s\\n", decode_error.c_str());
     return 2;
   }
 
   WPEDisplay* display = mocktail_r36_wpe_display_new();
-  if (!wpe_display_connect(display, &error)) {
-    g_printerr("R36 WPE display connection failed: %s\n", error.c_str());
-    g_clear_error(&error);
+  GError* display_error = nullptr;
+  if (!wpe_display_connect(display, &display_error)) {
+    g_printerr("R36 WPE display connection failed: %s\\n",
+               display_error != nullptr ? display_error->message : "unknown error");
+    g_clear_error(&display_error);
     g_object_unref(display);
     return 3;
   }

@@ -111,6 +111,15 @@ gboolean FrameChannelDispatch(gint fd, GIOCondition condition,
 
   if ((condition & (G_IO_ERR | G_IO_HUP | G_IO_NVAL)) != 0) {
     g_warning("R36 WPE frame channel closed or failed");
+    if (priv->pending_frames != nullptr) {
+      GHashTableIter iterator;
+      gpointer value = nullptr;
+      g_hash_table_iter_init(&iterator, priv->pending_frames);
+      while (g_hash_table_iter_next(&iterator, nullptr, &value)) {
+        FinishPendingFrame(static_cast<PendingFrame*>(value));
+        g_hash_table_iter_remove(&iterator);
+      }
+    }
     priv->frame_source_id = 0;
     return G_SOURCE_REMOVE;
   }

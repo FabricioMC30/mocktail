@@ -1,6 +1,6 @@
 # WPEPlatform custom integration plan for Mocktail-R36
 
-Status: architecture defined; standalone frame transport and the helper's descriptor-199 launcher channel are implemented with a process-level test. The WPEPlatform backend and SDL compositor connection are still pending. This is not a working WebView backend.
+Status: experimental WPEPlatform source and a dedicated probe target are now present, in addition to the fd-199 launcher channel. None of these new WPE sources has been built on the ARM64 sysroot yet, and there is still no SDL compositor connection or Roblox authentication integration. This is not a working WebView backend.
 
 ## Why the current helper must change
 
@@ -24,6 +24,30 @@ The custom WPEDisplay connects to a private GBM/EGL context backed by the R36 Ma
 The parent process already owns the SDL EGL context and calls its GLES text overlay compositor immediately before SDL_GL_SwapWindow. Extend that render path with a WebView overlay compositor that imports received DMA-BUF as EGLImage/GL texture and draws into the existing SDL backbuffer. WPE produces buffers; SDL remains the only process presenting to the physical display.
 
 If DMA-BUF import is unavailable on the Mali stack, allow a bounded SHM copy path for diagnostics only. Do not assume CPU copies at 60 FPS will meet the RK3326 performance budget.
+
+## Experimental WPEPlatform source and probe
+
+The optional backend source is now in:
+- `src/webview/r36/mocktail_wpe_platform.h`
+- `src/webview/r36/mocktail_wpe_platform.cc`
+- `src/webview/r36/mocktail_r36_wpe_probe.cc`
+
+It subclasses the public WPE 2.54.5 `WPEDisplay`, `WPEToplevel` and `WPEView` classes. The display opens a GBM/EGL device for buffer rendering only; it does not modeset, page-flip or request DRM master. The view forwards DMA-BUF planes and an optional rendering fence through fd 199. It holds each `WPEBuffer` until the separate `FRAME_RENDERED` and `FRAME_RELEASE` acknowledgements arrive. Pending buffers are released if the frame channel closes.
+
+CMake exposes this as an opt-in, non-production target. It is OFF by default and requires a R36 cross sysroot that already contains the matching WPE WebKit 2.54.5 development package, GBM and EGL:
+
+~~~bash
+cmake -S . -B build-r36-wpe-probe -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/r36-arkos.cmake \
+  -DCMAKE_SYSROOT="$PWD/sysroot" \
+  -DMOCKTAIL_R36_TARGET=ON \
+  -DMOCKTAIL_R36_ALLOW_INCOMPLETE_WEBVIEW=ON \
+  -DMOCKTAIL_BUILD_R36_WPE_PROBE=ON \
+  -DBUILD_TESTING=OFF
+cmake --build build-r36-wpe-probe --target mocktail_r36_wpe_probe --parallel 2
+~~~
+
+This command is a build instruction, not a claim that the target has compiled. WPE, JavaScriptCore and their private GLib/GIO >=2.70 dependency chain still need to be built for ARM64/glibc 2.30 first. The probe can load a URL and export frames, but deliberately does not implement Roblox cookies, CAPTCHA, BrowserService, JavaScript bridge handlers, input routing or screen composition.
 
 ## Transport code now present
 
