@@ -192,7 +192,7 @@ if [ -f "$TTF_VERSION_HEADER" ]; then
   TTF_MICRO="$(awk '/#define SDL_TTF_MICRO_VERSION/ {print $3; exit}' "$TTF_VERSION_HEADER")"
   TTF_FOUND="${TTF_MAJOR:-?}.${TTF_MINOR:-?}.${TTF_MICRO:-?}"
   if [ "$TTF_FOUND" = "3.2.2" ]; then
-    printf '[OK] headers SDL3_ttf %s\\n' "$TTF_FOUND"
+    printf '[OK] headers SDL3_ttf %s\n' "$TTF_FOUND"
   else
     fail "headers SDL3_ttf $TTF_FOUND; se requieren exactamente 3.2.2"
   fi

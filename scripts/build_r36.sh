@@ -58,16 +58,39 @@ for binary in "$STAGE_DIR/usr/bin/mocktail" \
     printf 'Falta el binario esperado: %s\n' "$binary" >&2
     exit 3
   fi
-  readelf -h "$binary" | grep -q 'AArch64' || {
-    printf 'ELF no AArch64: %s\n' "$binary" >&2
-    exit 3
-  }
 done
 
+check_elf() {
+  local path="$1" arch max_glibc
+  arch="$(readelf -h "$path" 2>/dev/null | awk -F: '/Machine:/ {sub(/^[[:space:]]+/, "", $2); print $2; exit}')"
+  if [ "$arch" != "AArch64" ]; then
+    printf 'ELF con arquitectura inesperada (%s): %s\n' "$arch" "$path" >&2
+    return 1
+  fi
+  max_glibc="$(readelf --version-info "$path" 2>/dev/null \
+    | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)*' \
+    | sed 's/^GLIBC_//' | sort -Vu | tail -n 1 || true)"
+  if [ -n "$max_glibc" ] &&
+     [ "$(printf '%s\n' 2.30 "$max_glibc" | sort -V | tail -n 1)" != "2.30" ]; then
+    printf 'El ELF requiere GLIBC_%s, superior al objetivo 2.30: %s\n' "$max_glibc" "$path" >&2
+    return 1
+  fi
+  printf '[OK] AArch64 / glibc<=2.30: %s\n' "$path"
+}
+
+while IFS= read -r -d '' candidate; do
+  if readelf -h "$candidate" >/dev/null 2>&1; then
+    check_elf "$candidate"
+  fi
+done < <(find "$STAGE_DIR" -type f -print0)
+
 mkdir -p "$ROOT/dist"
+rm -f -- "$STAGE_MARKER"
 tar -C "$STAGE_DIR" -czf "$ROOT/dist/mocktail-r36-arm64-EXPERIMENTAL.tar.gz" .
 sha256sum "$ROOT/dist/mocktail-r36-arm64-EXPERIMENTAL.tar.gz" \
   > "$ROOT/dist/mocktail-r36-arm64-EXPERIMENTAL.tar.gz.sha256"
+printf '%s\n' "Mocktail-R36 staging directory v1" > "$STAGE_MARKER"
+trap - EXIT
 : > "$STAGE_MARKER"
 trap - EXIT
 
