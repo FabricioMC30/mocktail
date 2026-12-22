@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, r36-port]
+    branches: [main, r36-port, r36-installable]
     paths:
       - '.github/workflows/**'
       - 'CMakeLists.txt'
