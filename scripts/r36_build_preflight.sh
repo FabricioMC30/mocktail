@@ -32,9 +32,9 @@ need_file() {
 need_cmake_config() {
   local name="$1"
   if find "$SYSROOT/usr" -type f -name "$name" -print -quit 2>/dev/null | grep -q .; then
-    printf '[OK] CMake config: %s\\n' "$name"
+    printf '[OK] CMake config: %s\n' "$name"
   else
-    printf '[FALTA] CMake config: %s\\n' "$name"
+    printf '[FALTA] CMake config: %s\n' "$name"
     MISSING=$((MISSING + 1))
   fi
 }
