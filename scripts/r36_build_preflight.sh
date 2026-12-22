@@ -60,6 +60,8 @@ need_file "$SYSROOT/usr/include/yaml.h"
 need_file "$SYSROOT/usr/include/capstone/capstone.h"
 need_file "$SYSROOT/usr/include/utf8proc.h"
 need_file "$SYSROOT/usr/include/fontconfig/fontconfig.h"
+need_any_file "$SYSROOT/lib/aarch64-linux-gnu/libc.so.6" "$SYSROOT/usr/lib/aarch64-linux-gnu/libc.so.6"
+need_any_file "$SYSROOT/lib/ld-linux-aarch64.so.1" "$SYSROOT/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1"
 need_file "$SYSROOT/usr/lib/aarch64-linux-gnu/libSDL3.so.0"
 need_file "$SYSROOT/usr/lib/aarch64-linux-gnu/libEGL.so"
 need_file "$SYSROOT/usr/lib/aarch64-linux-gnu/libGLESv2.so"
@@ -67,9 +69,31 @@ need_file "$SYSROOT/usr/lib/aarch64-linux-gnu/libgbm.so"
 need_file "$SYSROOT/usr/lib/aarch64-linux-gnu/libcurl.so"
 need_file "$SYSROOT/usr/lib/aarch64-linux-gnu/libssl.so"
 need_file "$SYSROOT/usr/lib/aarch64-linux-gnu/libcrypto.so"
-need_file "$SYSROOT/usr/lib/aarch64-linux-gnu/libyaml-0.so.2"
-need_file "$SYSROOT/usr/lib/aarch64-linux-gnu/libminizip.so.1"
-need_file "$SYSROOT/usr/lib/aarch64-linux-gnu/libcapstone.so.4"
+need_file "$SYSROOT/usr/lib/aarch64-linux-gnu/libyaml.so"
+need_file "$SYSROOT/usr/lib/aarch64-linux-gnu/libminizip.so"
+need_file "$SYSROOT/usr/lib/aarch64-linux-gnu/libcapstone.so"
+need_file "$SYSROOT/usr/lib/aarch64-linux-gnu/libutf8proc.so"
+need_file "$SYSROOT/usr/lib/aarch64-linux-gnu/libfontconfig.so"
+need_file "$SYSROOT/usr/lib/aarch64-linux-gnu/libgio-2.0.so"
+need_file "$SYSROOT/usr/lib/aarch64-linux-gnu/libSDL3_ttf.so"
+check_aarch64_elf "$SYSROOT/usr/lib/aarch64-linux-gnu/libSDL3.so.0"
+check_aarch64_elf "$SYSROOT/usr/lib/aarch64-linux-gnu/libEGL.so"
+check_aarch64_elf "$SYSROOT/usr/lib/aarch64-linux-gnu/libGLESv2.so"
+
+section "CONFIGURACIONES CMAKE"
+for pattern in \
+  "$SYSROOT/usr/lib/aarch64-linux-gnu/cmake/SDL3/SDL3Config.cmake" \
+  "$SYSROOT/usr/lib/aarch64-linux-gnu/cmake/SDL3_ttf/SDL3_ttfConfig.cmake" \
+  "$SYSROOT/usr/lib/cmake/SDL3/SDL3Config.cmake" \
+  "$SYSROOT/usr/lib/cmake/SDL3_ttf/SDL3_ttfConfig.cmake"; do
+  [ ! -e "$pattern" ] || printf '[OK] %s\\n' "$pattern"
+done
+if ! find "$SYSROOT/usr" -type f \\
+    \\( -name SDL3Config.cmake -o -name SDL3_ttfConfig.cmake \\) \\
+    -print -quit 2>/dev/null | grep -q .; then
+  printf '[FALTA] SDL3Config.cmake / SDL3_ttfConfig.cmake en el sysroot\\n'
+  MISSING=$((MISSING + 1))
+fi
 
 section "PKG-CONFIG CRUZADO"
 if command -v pkg-config >/dev/null 2>&1; then
