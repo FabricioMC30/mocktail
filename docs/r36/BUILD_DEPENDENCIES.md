@@ -67,3 +67,15 @@ No ejecutes el build principal hasta que el preflight pase. La compatibilidad de
 ## Initial SDL3_ttf footprint profile
 
 The host-side SDL SDK preparation script builds SDL3_ttf 3.2.2 with vendored FreeType. Optional HarfBuzz shaping and PlutoSVG color-emoji rendering are disabled for the first low-footprint R36 profile. Basic UI text is the target; complex-script shaping and SVG color emoji are not claimed. Reconsider these features only after memory and text-rendering measurements on the device.
+
+
+## Runtime sonames and linker names
+
+ArkOS may include runtime-only files such as `libcurl.so.4` or `libssl.so.1.1` without the unversioned linker names required by CMake and pkg-config. After synchronizing the device sysroot, run:
+
+~~~bash
+cd ~/src/Mocktail-R36
+R36_SYSROOT="$PWD/sysroot" bash scripts/r36_link_runtime_sonames.sh
+~~~
+
+The script creates relative symlinks inside the host-side sysroot only, and only when it can resolve an AArch64 library already present there. It refuses broken existing links and never writes to ArkOS. The preflight checks these linker names before allowing the main CMake configure step.

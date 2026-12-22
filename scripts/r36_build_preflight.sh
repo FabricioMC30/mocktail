@@ -140,6 +140,23 @@ for header in \
 done
 
 section "BIBLIOTECAS ARM64"
+for linker_name in libcurl.so libssl.so libcrypto.so libyaml.so \
+                   libminizip.so libcapstone.so libutf8proc.so \
+                   libfontconfig.so libgio-2.0.so libglib-2.0.so; do
+  found_link=0
+  for root in "$SYSROOT/usr/lib/aarch64-linux-gnu" \
+              "$SYSROOT/lib/aarch64-linux-gnu" "$SYSROOT/usr/lib" "$SYSROOT/lib"; do
+    if [ -e "$root/$linker_name" ]; then
+      found_link=1
+      break
+    fi
+  done
+  if [ "$found_link" -eq 1 ]; then
+    printf '[OK] linker name %s\\n' "$linker_name"
+  else
+    fail "falta nombre de enlace de desarrollo: $linker_name; ejecuta scripts/r36_link_runtime_sonames.sh"
+  fi
+done
 need_library "SDL3" "libSDL3.so" "libSDL3.so.*"
 need_library "EGL" "libEGL.so" "libEGL.so.*"
 need_library "GLESv2" "libGLESv2.so" "libGLESv2.so.*"

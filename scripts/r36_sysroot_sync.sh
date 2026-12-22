@@ -59,7 +59,7 @@ else
     done
   ')"
   [ -n "$REMOTE_PATHS" ] || { echo "No se encontraron rutas del sysroot en el destino." >&2; exit 2; }
-  ssh "$TARGET" "sudo -n tar -C / -cf - $REMOTE_PATHS" | tar -C "$SYSROOT" -xf -
+  ssh "$TARGET" "sudo -n tar --dereference -C / -cf - $REMOTE_PATHS" | tar -C "$SYSROOT" -xf -
 fi
 
 ssh "$TARGET" '

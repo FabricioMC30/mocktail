@@ -17,6 +17,11 @@ set -e
   exit 1
 }
 grep -q 'BLOQUEADO: falta implementar WPE WebView' "$TMP/build-guard.log"
+grep -q 'kWebViewHelperFrameDescriptor = 199' "$ROOT/include/runtime/webview_helper_launcher.h"
+grep -q 'SendFrameReleased' "$ROOT/include/runtime/webview_helper_launcher.h"
+grep -q 'ReceiveWebViewFrameMessage' "$ROOT/src/runtime/webview_helper_launcher.cc"
+grep -q 'PassesSeparateFrameSocketOnDescriptor199' "$ROOT/tests/webview_helper_launcher_test.cc"
+bash -n "$ROOT/scripts/r36_link_runtime_sonames.sh"
 [ ! -e "$TMP/should-not-build" ] || {
   echo "Build directory was created despite the WebView guard." >&2
   exit 1
