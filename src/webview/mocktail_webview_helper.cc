@@ -699,17 +699,40 @@ bool IsPrivilegedBridgeAllowed(WebKitUserContentManager* manager) {
              .privileged_bridge_allowed;
 }
 
+bool SerializeJscObject(JSCValue* value, std::string* json) {
+  if (value == nullptr || json == nullptr || !jsc_value_is_object(value)) {
+    return false;
+  }
+  char* serialized = jsc_value_to_json(value, 0);
+  if (serialized == nullptr) {
+    return false;
+  }
+  const std::size_t size =
+      strnlen(serialized, mocktail::webview::kMaximumHybridCommandBytes + 1);
+  const bool valid =
+      size != 0 && size <= mocktail::webview::kMaximumHybridCommandBytes;
+  if (valid) {
+    json->assign(serialized, size);
+  }
+  g_free(serialized);
+  return valid;
+}
+
 void OnExecuteRobloxMessage(WebKitUserContentManager* manager, JSCValue* value,
                             gpointer user_data) {
   if (!IsPrivilegedBridgeAllowed(manager)) {
     std::cerr << "[webview] rejected executeRoblox from untrusted origin\n";
     return;
   }
+  std::string serialized;
   std::string command;
-  if (!ExtractExecuteRobloxCommand(value, &command)) {
+  if (!SerializeJscObject(value, &serialized) ||
+      !ExtractExecuteRobloxCommand(serialized, &command)) {
+    ClearSensitiveString(&serialized);
     std::cerr << "[webview] rejected executeRoblox object command\n";
     return;
   }
+  ClearSensitiveString(&serialized);
   auto* surface = static_cast<SurfaceState*>(user_data);
   if (!ForwardHybridEvent(
           surface->app,
@@ -726,11 +749,15 @@ void OnRobloxWkHybridMessage(WebKitUserContentManager* manager, JSCValue* value,
     std::cerr << "[webview] rejected RobloxWKHybrid from untrusted origin\n";
     return;
   }
+  std::string serialized;
   std::string command;
-  if (!ExtractRobloxWkHybridCommand(value, &command)) {
+  if (!SerializeJscObject(value, &serialized) ||
+      !ExtractRobloxWkHybridCommand(serialized, &command)) {
+    ClearSensitiveString(&serialized);
     std::cerr << "[webview] rejected RobloxWKHybrid command envelope\n";
     return;
   }
+  ClearSensitiveString(&serialized);
   auto* surface = static_cast<SurfaceState*>(user_data);
   if (!ForwardHybridEvent(
           surface->app,
