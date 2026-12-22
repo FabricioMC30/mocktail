@@ -43,6 +43,24 @@ TEST(VideoDriverPolicyTest, ExplicitSdlDriverRemainsAuthoritative) {
   EXPECT_EQ(ResolveVideoDriverChoice(input), VideoDriverChoice::kSdlDefault);
 }
 
+TEST(VideoDriverPolicyTest, ForceKmsDrmRequiresCompiledDriver) {
+  VideoDriverPolicyInput input;
+  input.force_kmsdrm = true;
+  input.has_kmsdrm_driver = true;
+  EXPECT_EQ(ResolveVideoDriverChoice(input), VideoDriverChoice::kKmsDrm);
+
+  input.has_kmsdrm_driver = false;
+  EXPECT_EQ(ResolveVideoDriverChoice(input), VideoDriverChoice::kSdlDefault);
+}
+
+TEST(VideoDriverPolicyTest, ExplicitSdlDriverOverridesForcedKmsDrm) {
+  VideoDriverPolicyInput input;
+  input.has_explicit_sdl_driver = true;
+  input.force_kmsdrm = true;
+  input.has_kmsdrm_driver = true;
+  EXPECT_EQ(ResolveVideoDriverChoice(input), VideoDriverChoice::kSdlDefault);
+}
+
 TEST(VideoDriverPolicyTest, ForceWaylandOverridesNvidiaFallback) {
   VideoDriverPolicyInput input = NvidiaWaylandDirectVulkan();
   input.force_wayland = true;
@@ -92,6 +110,7 @@ TEST(VideoDriverPolicyTest, NamesOnlySelectedDrivers) {
   EXPECT_STREQ(VideoDriverChoiceName(VideoDriverChoice::kX11), "x11");
   EXPECT_STREQ(VideoDriverChoiceName(VideoDriverChoice::kNvidiaDirectVulkanX11),
                "x11");
+  EXPECT_STREQ(VideoDriverChoiceName(VideoDriverChoice::kKmsDrm), "kmsdrm");
   EXPECT_EQ(VideoDriverChoiceName(VideoDriverChoice::kSdlDefault), nullptr);
 }
 
