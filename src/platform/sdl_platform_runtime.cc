@@ -84,7 +84,8 @@ class SdlPlatformRuntime final : public PlatformRuntime {
       Shutdown();
       return Status::Error(
           StatusCode::kUnavailable,
-          "SDL window has no X11 or Wayland native handle; refusing fake WSI");
+          "SDL window has no supported X11, Wayland, or KMSDRM native handle; "
+          "refusing fake WSI");
     }
 
     initialized_ = true;
@@ -187,7 +188,22 @@ class SdlPlatformRuntime final : public PlatformRuntime {
       descriptor.native_surface = wayland_surface;
       descriptor.native_egl_window = SDL_GetPointerProperty(
           properties, SDL_PROP_WINDOW_WAYLAND_EGL_WINDOW_POINTER, nullptr);
+      return descriptor;
     }
+
+    const Sint64 kmsdrm_fd = SDL_GetNumberProperty(
+        properties, SDL_PROP_WINDOW_KMSDRM_DRM_FD_NUMBER, -1);
+    void* kmsdrm_gbm_device = SDL_GetPointerProperty(
+        properties, SDL_PROP_WINDOW_KMSDRM_GBM_DEVICE_POINTER, nullptr);
+    if (kmsdrm_fd >= 0 && kmsdrm_gbm_device != nullptr) {
+      descriptor.window_system = NativeWindowSystem::kKmsDrm;
+      descriptor.kmsdrm_drm_fd = static_cast<int>(kmsdrm_fd);
+      descriptor.kmsdrm_device_index = static_cast<int>(
+          SDL_GetNumberProperty(
+              properties, SDL_PROP_WINDOW_KMSDRM_DEVICE_INDEX_NUMBER, -1));
+      descriptor.kmsdrm_gbm_device = kmsdrm_gbm_device;
+    }
+
     return descriptor;
   }
 
