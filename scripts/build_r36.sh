@@ -8,7 +8,12 @@ SYSROOT="${R36_SYSROOT:-$ROOT/sysroot}"
 BUILD_DIR="${R36_BUILD_DIR:-$ROOT/build-r36}"
 STAGE_DIR="$ROOT/dist/r36-root"
 JOBS="${R36_BUILD_JOBS:-2}"
+ALLOW_INCOMPLETE_WEBVIEW="${R36_ALLOW_INCOMPLETE_WEBVIEW:-0}"
 
+if [ "$ALLOW_INCOMPLETE_WEBVIEW" != "1" ]; then
+  printf '%s\\n' "BLOQUEADO: falta implementar WPE WebView; no se genera paquete instalable." "Usa R36_ALLOW_INCOMPLETE_WEBVIEW=1 solo para pruebas ABI experimentales." >&2
+  exit 4
+fi
 if [ ! -d "$SYSROOT" ]; then
   printf 'R36 sysroot no encontrado: %s\n' "$SYSROOT" >&2
   printf 'Construye primero un sysroot ARM64 compatible con ArkOS; no uses el sysroot x86-64 de WSL.\n' >&2
@@ -54,10 +59,10 @@ for binary in "$STAGE_DIR/usr/bin/mocktail" \
 done
 
 mkdir -p "$ROOT/dist"
-tar -C "$STAGE_DIR" -czf "$ROOT/dist/mocktail-r36-arm64-rootfs.tar.gz" .
+tar -C "$STAGE_DIR" -czf "$ROOT/dist/mocktail-r36-arm64-EXPERIMENTAL.tar.gz" .
 sha256sum "$ROOT/dist/mocktail-r36-arm64-rootfs.tar.gz" \
   > "$ROOT/dist/mocktail-r36-arm64-rootfs.tar.gz.sha256"
 
 printf '\nPaquete de staging creado:\n%s\n' \
   "$ROOT/dist/mocktail-r36-arm64-rootfs.tar.gz"
-printf 'ATENCION: esto aún no es un instalador de consola. WebView/login y la transferencia segura de pantalla siguen pendientes.\n'
+printf 'EXPERIMENTAL_NOT_INSTALLABLE: WebView, DRM, entrada, audio y experiencia real no validados.\n'

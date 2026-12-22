@@ -5,7 +5,11 @@ include_guard(GLOBAL)
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(UTF8PROC REQUIRED IMPORTED_TARGET libutf8proc)
-find_package(SDL3_ttf REQUIRED CONFIG)
+if(MOCKTAIL_R36_TARGET)
+  find_package(SDL3_ttf "${MOCKTAIL_R36_SDL3_TTF_VERSION}" EXACT REQUIRED CONFIG)
+else()
+  find_package(SDL3_ttf REQUIRED CONFIG)
+endif()
 pkg_check_modules(FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig)
 
 get_filename_component(MOCKTAIL_INPUT_ROOT "${CMAKE_CURRENT_LIST_DIR}/.."

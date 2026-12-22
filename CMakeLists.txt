@@ -144,6 +144,14 @@ endif()
 
 find_package(OpenSSL REQUIRED)
 
+option(MOCKTAIL_R36_TARGET "Build the ArkOS/R36 Ultra target profile" OFF)
+set(MOCKTAIL_R36_SDL3_VERSION "3.4.20" CACHE STRING "Exact SDL3 version on R36")
+set(MOCKTAIL_R36_SDL3_TTF_VERSION "3.2.2" CACHE STRING "Pinned SDL3_ttf version")
+option(MOCKTAIL_R36_ALLOW_INCOMPLETE_WEBVIEW "Allow experimental R36 build without WPE WebView" OFF)
+if(MOCKTAIL_R36_TARGET AND NOT MOCKTAIL_R36_ALLOW_INCOMPLETE_WEBVIEW)
+  message(FATAL_ERROR "R36 WebView is not implemented. Refusing an installable-profile build. Set MOCKTAIL_R36_ALLOW_INCOMPLETE_WEBVIEW=ON only for ABI experiments.")
+endif()
+
 include(${CMAKE_SOURCE_DIR}/cmake/MocktailPlatformGraphics.cmake)
 foreach(foundation_target IN ITEMS
     mocktail_platform_sdl
@@ -208,8 +216,6 @@ pkg_check_modules(CAPSTONE REQUIRED IMPORTED_TARGET capstone)
 pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
 pkg_check_modules(LIBSECRET QUIET IMPORTED_TARGET libsecret-1)
 
-option(MOCKTAIL_R36_TARGET
-  "Build the ArkOS/R36 Ultra target profile" OFF)
 if(MOCKTAIL_R36_TARGET)
   set(MOCKTAIL_DESKTOP_COMPONENTS_DEFAULT OFF)
 else()

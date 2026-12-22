@@ -147,3 +147,11 @@ El instalador debe:
 - [ ] Paquete y logs de diagnóstico reproducibles.
 
 Hasta completar estos puntos, los artefactos deben etiquetarse como experimentales y no como release instalable.
+
+
+## Versiones fijadas
+- SDL3 3.4.20 exacto, coincidente con el runtime observado.
+- SDL3_ttf 3.2.2 exacto; su CMake requiere SDL >= 3.2.6.
+- WPE WebKit 2.54.5 es candidato de arquitectura, no una implementación integrada.
+- GLib 2.62.4 del dispositivo es demasiado antiguo para WPE 2.48+; se requiere GLib privado >= 2.70 construido para glibc 2.30.
+- El perfil R36 rechaza compilar sin la autorización experimental explícita de WebView incompleto.

@@ -1,0 +1,43 @@
+# R36 ARM64 build dependencies
+
+Target: ArkOS4Clone, AArch64, glibc 2.30, kernel 5.10.252-arkos4clone. Do not link against WSL x86-64 libraries or glibc 2.39.
+
+## Base sysroot
+Run from WSL:
+```bash
+cd ~/src/Mocktail-R36
+R36_SSH_TARGET=ark@192.168.100.25 bash scripts/r36_sysroot_sync.sh
+```
+This copies existing files read-only from ArkOS. It does not install packages or generate missing development headers. Add ARM64 -dev packages to the host sysroot from compatible Ubuntu Eoan archives or source builds. Never apt install on the console.
+
+## SDL pins
+- SDL3: release-3.4.20 exact; headers, CMake config and ARM64 library must match the runtime observed on R36.
+- SDL3_ttf: release-3.2.2 exact. Its CMake minimum is SDL 3.2.6, satisfied by 3.4.20.
+- Build SDL with KMSDRM and OpenGL ES; omit X11/Wayland unless evidence requires them. Determine audio driver from actual ArkOS devices before enabling ALSA/PulseAudio/OSS.
+- Do not replace Mali/EGL/GLES libraries on ArkOS.
+
+## Direct CMake dependencies
+| Dependency | Metadata | Target files |
+|---|---|---|
+| OpenSSL | FindOpenSSL | headers, libssl, libcrypto |
+| libcurl | FindCURL | curl headers, libcurl |
+| nlohmann-json | CMake config | json.hpp and config |
+| libyaml | yaml-0.1 | yaml.h, libyaml-0.so |
+| minizip | minizip | headers, libminizip |
+| Capstone | capstone | capstone.h, libcapstone |
+| GLib/GIO | gio-2.0 | glib/gio headers and libraries |
+| utf8proc | libutf8proc | utf8proc.h and library |
+| fontconfig | fontconfig | headers and library |
+| EGL/GLES/GBM/DRM | platform headers | EGL, GLES3, gbm, libdrm headers/runtime |
+| SDL3_ttf | CMake config | SDL_ttf.h and exact 3.2.2 library/config |
+
+Use actual SONAMEs and pkg-config metadata: libyaml may be libyaml-0.so.2, not libyaml.so. Build private libraries if needed; never replace libc, libstdc++, Mali, EGL or GLES on the device.
+
+## WPE private dependencies
+WPE WebKit 2.54.5 is the recommended candidate. WPE 2.48+ requires GLib >= 2.70; ArkOS has GLib 2.62.4. Build private GLib/GObject/GIO >=2.70 and WPE plus its dependencies for ARM64/glibc 2.30, isolated to the helper with relative RPATH. Keep it out of EmulationStation and the Android client process.
+
+References:
+- https://github.com/libsdl-org/SDL/tree/release-3.4.20
+- https://github.com/libsdl-org/SDL_ttf/tree/release-3.2.2
+- https://wpewebkit.org/release/wpewebkit-2.54.5.html
+- https://wpewebkit.org/about/architecture.html

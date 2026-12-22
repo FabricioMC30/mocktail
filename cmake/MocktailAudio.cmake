@@ -8,7 +8,11 @@ get_filename_component(MOCKTAIL_AUDIO_ROOT
 )
 
 # SDL 3.4 provides the callback needed for OpenSL buffer completion.
-find_package(SDL3 3.4 REQUIRED CONFIG)
+if(MOCKTAIL_R36_TARGET)
+  find_package(SDL3 "${MOCKTAIL_R36_SDL3_VERSION}" EXACT REQUIRED CONFIG)
+else()
+  find_package(SDL3 3.4 REQUIRED CONFIG)
+endif()
 find_package(Threads REQUIRED)
 
 add_library(mocktail_audio_core STATIC
