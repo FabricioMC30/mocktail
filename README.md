@@ -1,126 +1,95 @@
 # Mocktail-R36
 
-[![Upstream](https://img.shields.io/badge/upstream-komaruworld%2Fmocktail-blue)](https://github.com/komaruworld/mocktail)
-[![Platform](https://img.shields.io/badge/target-R36%20Ultra-orange)](#hardware-target)
-[![Architecture](https://img.shields.io/badge/architecture-ARM64-green)](#hardware-target)
-[![Status](https://img.shields.io/badge/status-experimental-yellow)](#project-status)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Proyecto original](https://img.shields.io/badge/proyecto%20original-komaruworld%2Fmocktail-blue)](https://github.com/komaruworld/mocktail)
+[![Plataforma](https://img.shields.io/badge/objetivo-R36%20Ultra-orange)](#hardware-objetivo)
+[![Arquitectura](https://img.shields.io/badge/arquitectura-ARM64-green)](#hardware-objetivo)
+[![Estado](https://img.shields.io/badge/estado-experimental-yellow)](#estado-del-proyecto)
+[![Licencia](https://img.shields.io/badge/licencia-Apache--2.0-blue.svg)](LICENSE)
 
-**Mocktail-R36** is an experimental device-adaptation project based on
-[Mocktail](https://github.com/komaruworld/mocktail). Its goal is to investigate
-whether the Android ARM64 Roblox client can run on the **R36 Ultra handheld
-running ArkOS**.
+**Mocktail-R36** es un proyecto experimental de adaptación de dispositivos basado en [Mocktail](https://github.com/komaruworld/mocktail). Su objetivo es investigar si el cliente de Roblox para Android ARM64 puede ejecutarse en la **consola portátil R36 Ultra con ArkOS**.
 
-This repository focuses on device-specific compatibility, graphics, input,
-and performance research. It is not an official Roblox product and is not
-affiliated with Roblox Corporation.
+Este repositorio se centra en la compatibilidad específica del dispositivo, los gráficos, los controles y las pruebas de rendimiento. No es un producto oficial de Roblox ni está afiliado a Roblox Corporation.
 
-> **Current status:** the R36 Ultra's Mali graphics stack has been initialized
-> successfully through GBM/EGL, and an OpenGL ES 3.2 context has been created on
-> the render node. This confirms accelerated graphics initialization; it does
-> **not** yet mean Mocktail or Roblox is running on the handheld.
+> **Estado actual:** se ha logrado inicializar correctamente el sistema gráfico Mali de la R36 Ultra mediante GBM/EGL y crear un contexto OpenGL ES 3.2 utilizando el nodo de renderizado. Esto confirma que la aceleración gráfica puede inicializarse; **todavía no significa que Mocktail o Roblox se estén ejecutando en la consola**.
 
-## Project goals
+## Objetivos del proyecto
 
-- Validate the ARM64 Mocktail runtime on the R36 Ultra.
-- Adapt the graphics path to the device's ArkOS/Linux environment.
-- Investigate SDL3 display and input support without disrupting ArkOS or
-  EmulationStation.
-- Verify Android ARM64 Roblox client startup and compatibility.
-- Measure rendering performance, memory use, stability, and thermal behavior.
-- Keep device changes reversible; avoid replacing system graphics libraries
-  or modifying boot configuration.
+- Validar el entorno de ejecución ARM64 de Mocktail en la R36 Ultra.
+- Adaptar la ruta gráfica al entorno Linux de ArkOS del dispositivo.
+- Investigar la compatibilidad de SDL3 con la pantalla y los controles sin interrumpir ArkOS ni EmulationStation.
+- Verificar el inicio y la compatibilidad del cliente de Roblox para Android ARM64.
+- Medir el rendimiento de renderizado, el uso de memoria, la estabilidad y el comportamiento térmico.
+- Mantener reversibles los cambios del dispositivo; evitar reemplazar las bibliotecas gráficas del sistema o modificar la configuración de arranque.
 
-## Hardware target
+## Hardware objetivo
 
-| Component | Detected / known configuration |
+| Componente | Configuración detectada o conocida |
 | --- | --- |
-| Handheld | R36 Ultra |
+| Consola portátil | R36 Ultra |
 | SoC | Rockchip RK3326 |
-| CPU architecture | AArch64 (ARM64) |
+| Arquitectura de CPU | AArch64 (ARM64) |
 | GPU | ARM Mali-G31 (Bifrost) |
-| Graphics driver | Mali DDK g29p1-12eac0 |
-| Display | 720 × 720, DSI-1 |
-| Memory | Approximately 1 GB |
-| Operating system | ArkOS4Clone |
-| Base userspace | Ubuntu 19.10 (Eoan) |
+| Controlador gráfico | Mali DDK g29p1-12eac0 |
+| Pantalla | 720 × 720, DSI-1 |
+| Memoria | Aproximadamente 1 GB |
+| Sistema operativo | ArkOS4Clone |
+| Entorno base de usuario | Ubuntu 19.10 (Eoan) |
 | Kernel | Linux 5.10.252-arkos4clone |
 
-Hardware details are based on diagnostics collected from the target handheld
-and may be refined as testing continues.
+Los detalles del hardware se basan en los diagnósticos recopilados directamente de la consola y podrán actualizarse a medida que avancen las pruebas.
 
-## Verified graphics capabilities
+## Capacidades gráficas verificadas
 
-The following checks have been completed directly on the R36 Ultra:
+Se han completado las siguientes comprobaciones directamente en la R36 Ultra:
 
-| Test | Result |
+| Prueba | Resultado |
 | --- | --- |
-| ARM64 userspace | Passed |
-| Mali-G31 kernel driver detected | Passed |
-| Mali userspace library loaded | Passed |
-| GBM device created from `/dev/dri/renderD128` | Passed |
-| EGL initialized through GBM | Passed |
-| OpenGL ES 3 context created | Passed |
-| OpenGL ES 3.2 renderer identified as Mali-G31 | Passed |
-| Basic GL error check | `0x0` |
-| Vulkan rendering | Not yet tested |
-| Mocktail startup on the handheld | Not yet tested |
-| Roblox gameplay | Not yet tested |
+| Entorno de usuario ARM64 | Correcto |
+| Detección del controlador del kernel Mali-G31 | Correcto |
+| Carga de la biblioteca Mali del espacio de usuario | Correcto |
+| Creación de un dispositivo GBM desde `/dev/dri/renderD128` | Correcto |
+| Inicialización de EGL mediante GBM | Correcto |
+| Creación de un contexto OpenGL ES 3 | Correcto |
+| Identificación de Mali-G31 como renderizador OpenGL ES 3.2 | Correcto |
+| Comprobación básica de errores GL | `0x0` |
+| Renderizado mediante Vulkan | Pendiente de pruebas |
+| Inicio de Mocktail en la consola | Pendiente de pruebas |
+| Ejecución de Roblox y partidas | Pendiente de pruebas |
 
-The graphics test uses a GBM/EGL pbuffer on the render node. It does not take
-DRM master, change the display mode, or replace the framebuffer used by
-EmulationStation.
+La prueba gráfica utiliza un búfer pbuffer de GBM/EGL en el nodo de renderizado. No toma el control maestro de DRM, no cambia el modo de pantalla ni reemplaza el búfer de imagen utilizado por EmulationStation.
 
-## Compatibility approach
+## Enfoque de compatibilidad
 
-Mocktail provides Android ABI and JNI compatibility for the Android Roblox
-client and connects it to Linux graphics and input components. Upstream
-Mocktail offers experimental AArch64 builds for the Android `arm64-v8a`
-client.
+Mocktail proporciona compatibilidad de ABI de Android y JNI para el cliente de Roblox para Android, y lo conecta con componentes gráficos y de entrada de Linux. El proyecto original Mocktail ofrece compilaciones experimentales AArch64 para el cliente Android `arm64-v8a`.
 
-The R36 Ultra is more constrained than a typical Linux desktop. ArkOS currently
-runs without a conventional desktop session in this setup. Adaptation work
-must therefore establish:
+La R36 Ultra tiene más limitaciones que una computadora Linux de escritorio convencional. En esta configuración, ArkOS se ejecuta sin un entorno de escritorio tradicional. Por lo tanto, el trabajo de adaptación debe determinar:
 
-1. Whether the ARM64 release starts with the libraries available on ArkOS.
-2. Whether SDL3 can use the handheld's display and input stack.
-3. Whether a safe display path is possible while respecting DRM ownership.
-4. Whether the Roblox client can initialize and render on the Mali-G31.
-5. Whether the device's memory and CPU/GPU performance are sufficient.
+1. Si la versión ARM64 puede iniciarse con las bibliotecas disponibles en ArkOS.
+2. Si SDL3 puede utilizar la pantalla y el sistema de entrada de la consola.
+3. Si es posible establecer una ruta de visualización segura que respete quién tiene el control de DRM.
+4. Si el cliente de Roblox puede inicializarse y renderizar gráficos en la Mali-G31.
+5. Si la memoria y el rendimiento de CPU/GPU del dispositivo son suficientes.
 
-No compatibility or performance result will be claimed until it has been
-reproduced on the actual device.
+No se afirmará que existe compatibilidad ni se publicarán resultados de rendimiento hasta que se hayan reproducido en la consola real.
 
-## Development principles
+## Principios de desarrollo
 
-- **Preserve ArkOS:** do not replace the system image or update core system
-  libraries as a shortcut.
-- **Protect the active display:** do not seize DRM master or change KMS modes
-  while EmulationStation is using the display.
-- **Prefer isolated tests:** use the DRM render node and off-screen rendering
-  where possible.
-- **Make reversible changes:** keep experimental files separate from the
-  system installation and document configuration changes.
-- **Use legitimate client files:** Mocktail does not bundle Roblox. Use its
-  supported client acquisition flow; do not use modified clients, executors,
-  injectors, or anti-cheat bypasses.
+- **Preservar ArkOS:** no reemplazar la imagen del sistema ni actualizar las bibliotecas esenciales como solución rápida.
+- **Proteger la pantalla activa:** no tomar el control maestro de DRM ni cambiar los modos KMS mientras EmulationStation esté utilizando la pantalla.
+- **Priorizar pruebas aisladas:** utilizar el nodo de renderizado DRM y el renderizado fuera de pantalla siempre que sea posible.
+- **Mantener los cambios reversibles:** guardar los archivos experimentales por separado de la instalación del sistema y documentar los cambios de configuración.
+- **Utilizar archivos legítimos del cliente:** Mocktail no incluye Roblox. Se debe utilizar el mecanismo de obtención del cliente compatible con el proyecto. No se utilizarán clientes modificados, ejecutores, inyectores ni métodos para eludir los sistemas antitrampas.
 
-## Upstream project
+## Proyecto original
 
-This repository is a device-focused fork of
-[komaruworld/mocktail](https://github.com/komaruworld/mocktail). The upstream
-implementation, documentation, release history, and licensing remain the
-source of truth for the underlying compatibility layer.
+Este repositorio es una bifurcación enfocada en la adaptación al dispositivo de [komaruworld/mocktail](https://github.com/komaruworld/mocktail). La implementación original, su documentación, el historial de versiones y su licencia siguen siendo la referencia principal de la capa de compatibilidad.
 
-- [Upstream source](https://github.com/komaruworld/mocktail)
-- [Upstream releases](https://github.com/komaruworld/mocktail/releases)
-- [Upstream documentation](https://github.com/komaruworld/mocktail#readme)
+- [Código fuente original](https://github.com/komaruworld/mocktail)
+- [Versiones originales](https://github.com/komaruworld/mocktail/releases)
+- [Documentación original](https://github.com/komaruworld/mocktail#readme)
 
-AArch64 support in upstream Mocktail is experimental. The existence of an
-ARM64 build does not guarantee compatibility with the RK3326, Mali-G31, or
-ArkOS environment.
+La compatibilidad AArch64 de Mocktail todavía es experimental. La existencia de una versión ARM64 no garantiza que sea compatible con el RK3326, la Mali-G31 o el entorno de ArkOS.
 
-## License
+## Licencia
 
-This project retains the upstream [Apache License 2.0](LICENSE). Third-party
-components remain subject to their respective licenses.
+Este proyecto conserva la [Licencia Apache 2.0](LICENSE) del proyecto original. Los componentes de terceros continúan sujetos a sus respectivas licencias.
