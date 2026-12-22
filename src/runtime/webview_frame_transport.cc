@@ -247,8 +247,7 @@ bool Decode(const unsigned char* packet, std::size_t packet_size,
   const std::uint64_t frame_id = Get64(packet + kFrameIdOffset);
   const std::uint64_t generation = Get64(packet + kGenerationOffset);
 
-  if (declared_size != packet_size || declared_fds != fd_count ||
-      (flags & ~kKnownFlags) != 0) {
+  if (declared_size != packet_size || declared_fds != fd_count) {
     SetError(error, "packet size, ancillary FD count or flags are invalid");
     return false;
   }
@@ -285,8 +284,8 @@ bool Decode(const unsigned char* packet, std::size_t packet_size,
       SetError(error, "input event coordinates or reserved field are invalid");
       return false;
     }
-    if ((flags & ~0x0fU) != 0) {
-      SetError(error, "input event flags are unsupported");
+    if ((flags & ~0x0fU) != 0 || (modifier >> 32U) != 0) {
+      SetError(error, "input event flags or modifiers are unsupported");
       return false;
     }
     message->Reset();
@@ -313,7 +312,8 @@ bool Decode(const unsigned char* packet, std::size_t packet_size,
   }
 
   if (type == WebViewFrameMessageType::kFrameReady) {
-    if (planes == 0 || planes > kMaximumWebViewFramePlanes ||
+    if ((flags & ~kRenderingFenceFlag) != 0 ||
+        planes == 0 || planes > kMaximumWebViewFramePlanes ||
         declared_size != kHeaderSize + planes * kPlaneSize ||
         error_code != 0 || (flags & kReleaseFenceFlag) != 0) {
       SetError(error, "FRAME_READY metadata is malformed");
@@ -335,7 +335,7 @@ bool Decode(const unsigned char* packet, std::size_t packet_size,
     const bool release_fence = (flags & kReleaseFenceFlag) != 0;
     if (!IsLifecycle(type) || declared_size != kHeaderSize ||
         width != 0 || height != 0 || format != 0 || planes != 0 ||
-        modifier != 0 ||
+        modifier != 0 || (flags & ~kReleaseFenceFlag) != 0 ||
         (type != WebViewFrameMessageType::kFrameRelease && flags != 0) ||
         (type == WebViewFrameMessageType::kFrameRelease &&
          (flags & kRenderingFenceFlag) != 0) ||

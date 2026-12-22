@@ -226,6 +226,34 @@ TEST(WebViewFrameTransportTest, TransfersPointerAndKeyboardInputEvents) {
   EXPECT_EQ(received_key.input_event.code, 30U);
   EXPECT_EQ(received_key.input_event.code2, static_cast<std::uint32_t>('a'));
   EXPECT_EQ(received_key.input_event.flags, 1U);
+
+  WebViewInputEvent scroll{};
+  scroll.sequence = 25;
+  scroll.surface_generation = 7;
+  scroll.type = WebViewInputEventType::kPointerScroll;
+  scroll.surface_width = 720;
+  scroll.surface_height = 720;
+  scroll.timestamp_ms = 323;
+  scroll.flags = 0x0c;  // precise wheel delta + scroll-stop marker.
+  scroll.delta_x = 1.25f;
+  scroll.delta_y = -3.5f;
+  ASSERT_TRUE(SendWebViewInputEvent(sockets.sender(), scroll, &error)) << error;
+  WebViewFrameMessage received_scroll;
+  ASSERT_TRUE(ReceiveWebViewFrameMessage(sockets.receiver(), &received_scroll,
+                                         &error)) << error;
+  ASSERT_TRUE(received_scroll.has_input_event);
+  EXPECT_EQ(received_scroll.input_event.flags, 0x0cU);
+  EXPECT_FLOAT_EQ(received_scroll.input_event.delta_x, 1.25f);
+  EXPECT_FLOAT_EQ(received_scroll.input_event.delta_y, -3.5f);
+
+  key.sequence = 26;
+  key.flags = 3;  // key down + repeat.
+  ASSERT_TRUE(SendWebViewInputEvent(sockets.sender(), key, &error)) << error;
+  WebViewFrameMessage received_repeat;
+  ASSERT_TRUE(ReceiveWebViewFrameMessage(sockets.receiver(), &received_repeat,
+                                         &error)) << error;
+  ASSERT_TRUE(received_repeat.has_input_event);
+  EXPECT_EQ(received_repeat.input_event.flags, 3U);
 }
 
 TEST(WebViewFrameTransportTest, RejectsInvalidInputEvents) {
