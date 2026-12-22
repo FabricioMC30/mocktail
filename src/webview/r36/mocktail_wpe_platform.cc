@@ -116,7 +116,8 @@ gboolean FrameChannelDispatch(gint fd, GIOCondition condition,
       gpointer value = nullptr;
       g_hash_table_iter_init(&iterator, priv->pending_frames);
       while (g_hash_table_iter_next(&iterator, nullptr, &value)) {
-        FinishPendingFrame(static_cast<PendingFrame*>(value));
+        auto* pending = static_cast<PendingFrame*>(value);
+        ReleasePendingFrame(pending->view, pending->buffer, pending->rendered);
         g_hash_table_iter_remove(&iterator);
       }
     }
@@ -533,6 +534,8 @@ gboolean MocktailR36WpeViewRenderBuffer(WPEView* view, WPEBuffer* buffer,
   const guint32 plane_count = wpe_buffer_dma_buf_get_n_planes(dmabuf);
   if (plane_count == 0 ||
       plane_count > mocktail::runtime::kMaximumWebViewFramePlanes) {
+    wpe_view_buffer_rendered(view, buffer);
+    wpe_view_buffer_released(view, buffer);
     g_set_error_literal(error, WPE_VIEW_ERROR, WPE_VIEW_ERROR_RENDER_FAILED,
                         "R36 WPE DMA-BUF has an invalid plane count");
     return FALSE;
@@ -540,9 +543,16 @@ gboolean MocktailR36WpeViewRenderBuffer(WPEView* view, WPEBuffer* buffer,
 
   mocktail::runtime::WebViewFrameMetadata metadata{};
   metadata.frame_id = priv->next_frame_id++;
-  metadata.surface_generation =
-      *static_cast<guint64*>(g_object_get_data(
-          G_OBJECT(view), "mocktail-r36-surface-generation"));
+  auto* surface_generation = static_cast<guint64*>(g_object_get_data(
+      G_OBJECT(view), "mocktail-r36-surface-generation"));
+  if (surface_generation == nullptr || *surface_generation == 0) {
+    wpe_view_buffer_rendered(view, buffer);
+    wpe_view_buffer_released(view, buffer);
+    g_set_error_literal(error, WPE_VIEW_ERROR, WPE_VIEW_ERROR_RENDER_FAILED,
+                        "R36 WPE view has no active surface generation");
+    return FALSE;
+  }
+  metadata.surface_generation = *surface_generation;
   metadata.width = static_cast<guint32>(wpe_buffer_get_width(buffer));
   metadata.height = static_cast<guint32>(wpe_buffer_get_height(buffer));
   metadata.pixel_format = wpe_buffer_dma_buf_get_format(dmabuf);
@@ -565,9 +575,11 @@ gboolean MocktailR36WpeViewRenderBuffer(WPEView* view, WPEBuffer* buffer,
     close(rendering_fence);
   }
   if (!sent) {
-    g_set_error(error, WPE_VIEW_ERROR, WPE_VIEW_ERROR_RENDER_FAILED,
-                "Cannot send R36 WPE frame: %s", transport_error.c_str());
-    return FALSE;
+    g_warning("Dropping R36 WPE frame because fd 199 rejected it: %s",
+              transport_error.c_str());
+    wpe_view_buffer_rendered(view, buffer);
+    wpe_view_buffer_released(view, buffer);
+    return TRUE;
   }
 
   auto* pending = g_new0(PendingFrame, 1);
