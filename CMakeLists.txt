@@ -207,9 +207,13 @@ pkg_check_modules(MINIZIP REQUIRED IMPORTED_TARGET minizip)
 pkg_check_modules(CAPSTONE REQUIRED IMPORTED_TARGET capstone)
 pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
 pkg_check_modules(LIBSECRET QUIET IMPORTED_TARGET libsecret-1)
-pkg_check_modules(GTK4 REQUIRED IMPORTED_TARGET gtk4)
 pkg_check_modules(LIBADWAITA REQUIRED IMPORTED_TARGET "libadwaita-1>=1.6")
-pkg_check_modules(WEBKITGTK6 REQUIRED IMPORTED_TARGET webkitgtk-6.0)
+option(MOCKTAIL_BUILD_DESKTOP_WEBVIEW_HELPER
+  "Build the GTK4/WebKitGTK desktop WebView helper" ON)
+if(MOCKTAIL_BUILD_DESKTOP_WEBVIEW_HELPER)
+  pkg_check_modules(GTK4 REQUIRED IMPORTED_TARGET gtk4)
+  pkg_check_modules(WEBKITGTK6 REQUIRED IMPORTED_TARGET webkitgtk-6.0)
+endif()
 
 add_library(mocktail_update STATIC
   src/update/android_manifest.cc
@@ -410,22 +414,24 @@ add_library(mocktail_webview_helper_policy STATIC
 add_library(Mocktail::WebViewHelperPolicy ALIAS mocktail_webview_helper_policy)
 target_include_directories(mocktail_webview_helper_policy PUBLIC src)
 target_link_libraries(mocktail_webview_helper_policy PUBLIC
-  PkgConfig::WEBKITGTK6
+  PkgConfig::GIO
   nlohmann_json::nlohmann_json
 )
 mocktail_apply_compile_options(mocktail_webview_helper_policy)
 
-add_executable(mocktail_webview_helper
-  src/webview/mocktail_webview_helper.cc
-)
-target_link_libraries(mocktail_webview_helper PRIVATE
-  Mocktail::WebViewLauncher
-  Mocktail::WebViewHelperPolicy
-  Mocktail::Runtime
-  PkgConfig::GTK4
-  PkgConfig::WEBKITGTK6
-)
-mocktail_apply_compile_options(mocktail_webview_helper)
+if(MOCKTAIL_BUILD_DESKTOP_WEBVIEW_HELPER)
+  add_executable(mocktail_webview_helper
+    src/webview/mocktail_webview_helper.cc
+  )
+  target_link_libraries(mocktail_webview_helper PRIVATE
+    Mocktail::WebViewLauncher
+    Mocktail::WebViewHelperPolicy
+    Mocktail::Runtime
+    PkgConfig::GTK4
+    PkgConfig::WEBKITGTK6
+  )
+  mocktail_apply_compile_options(mocktail_webview_helper)
+endif()
 
 add_library(mocktail_auth_runtime_composition STATIC
   src/runtime/auth_runtime_composition.cc
@@ -681,7 +687,6 @@ install(TARGETS
     mocktail
     mocktail_updater
     mocktail_failure_dialog
-    mocktail_webview_helper
     mocktail_cookie_helper
     mocktail_audio_sdl
     mocktail_opensles
@@ -699,6 +704,11 @@ install(TARGETS
   RUNTIME DESTINATION "${MOCKTAIL_INSTALL_RUNTIME_DIR}"
   LIBRARY DESTINATION "${MOCKTAIL_INSTALL_RUNTIME_DIR}"
 )
+if(MOCKTAIL_BUILD_DESKTOP_WEBVIEW_HELPER)
+  install(TARGETS mocktail_webview_helper
+    RUNTIME DESTINATION "${MOCKTAIL_INSTALL_RUNTIME_DIR}"
+  )
+endif()
 if(MOCKTAIL_BUILD_FREEBSD_SOCKET_HELPER)
 install(PROGRAMS "${MOCKTAIL_FREEBSD_SOCKET_HELPER}"
   DESTINATION "${MOCKTAIL_INSTALL_RUNTIME_DIR}"
@@ -809,7 +819,10 @@ include(CPack)
 
 add_dependencies(mocktail all_stubs)
 add_dependencies(mocktail mocktail_failure_dialog)
-add_dependencies(mocktail mocktail_webview_helper mocktail_cookie_helper)
+add_dependencies(mocktail mocktail_cookie_helper)
+if(MOCKTAIL_BUILD_DESKTOP_WEBVIEW_HELPER)
+  add_dependencies(mocktail mocktail_webview_helper)
+endif()
 
 if(BUILD_TESTING)
   add_subdirectory(tests)
