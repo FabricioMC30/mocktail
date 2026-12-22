@@ -669,7 +669,7 @@ bool ConfigureGraphicsBackendBeforeSDL() {
     if (require_master != nullptr && std::strcmp(require_master, "0") == 0) {
       fprintf(stderr,
               "  [window] refusing KMSDRM presentation while "
-              "SDL_KMSDRM_REQUIRE_DRM_MASTER=0\\n");
+              "SDL_KMSDRM_REQUIRE_DRM_MASTER=0\n");
       return false;
     }
     // A visible KMSDRM backend must own DRM master. The diagnostic mode with
