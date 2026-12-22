@@ -113,6 +113,7 @@ class WebViewHelperProcess final {
   bool SendFrameError(std::uint64_t frame_id,
                       std::uint64_t surface_generation,
                       std::uint32_t error_code) const;
+  bool SendInputEvent(const WebViewInputEvent& event) const;
   bool RequestClose() const;
 
  private:

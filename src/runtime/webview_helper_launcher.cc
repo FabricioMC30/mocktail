@@ -1050,6 +1050,15 @@ bool WebViewHelperProcess::SendFrameError(
       frame_id, surface_generation, error_code);
 }
 
+bool WebViewHelperProcess::SendInputEvent(
+    const WebViewInputEvent& event) const {
+  if (state_ == nullptr) return false;
+  std::lock_guard<std::mutex> lock(state_->control_mutex);
+  if (state_->frame_descriptor < 0 ||
+      state_->child.load(std::memory_order_acquire) <= 0) return false;
+  return SendWebViewInputEvent(state_->frame_descriptor, event);
+}
+
 bool WebViewHelperProcess::RequestClose() const {
   const pid_t child = process_id();
   if (child <= 0) {

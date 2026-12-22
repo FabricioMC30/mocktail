@@ -1,6 +1,7 @@
 #include "mocktail_wpe_platform.h"
 
 #include "runtime/webview_frame_transport.h"
+#include <wpe/wpe-platform.h>
 
 
 #include <EGL/egl.h>
@@ -65,6 +66,7 @@ typedef struct _MocktailR36WpeDisplayPrivate {
   guint64 next_frame_id;
   guint64 next_surface_generation;
   GHashTable* pending_frames;
+  GHashTable* views_by_generation;
 } MocktailR36WpeDisplayPrivate;
 
 G_DEFINE_TYPE_WITH_PRIVATE(MocktailR36WpeDisplay, mocktail_r36_wpe_display,
@@ -134,6 +136,14 @@ gboolean FrameChannelDispatch(gint fd, GIOCondition condition,
       }
       g_warning("R36 WPE frame acknowledgement rejected: %s",
                 error.c_str());
+      continue;
+    }
+
+    if (message.type ==
+        mocktail::runtime::WebViewFrameMessageType::kInputEvent) {
+      if (message.has_input_event) {
+        DispatchInputEvent(priv, message.input_event);
+      }
       continue;
     }
 
@@ -227,6 +237,104 @@ gboolean MocktailR36WpeDisplayConnect(WPEDisplay* display,
   return TRUE;
 }
 
+void DestroyWeakView(gpointer data) {
+  auto* weak = static_cast<GWeakRef*>(data);
+  if (weak != nullptr) {
+    g_weak_ref_clear(weak);
+    g_free(weak);
+  }
+}
+
+WPEView* FindViewForGeneration(MocktailR36WpeDisplayPrivate* priv,
+                               guint64 generation) {
+  if (priv->views_by_generation == nullptr) return nullptr;
+  auto* weak = static_cast<GWeakRef*>(
+      g_hash_table_lookup(priv->views_by_generation, &generation));
+  if (weak != nullptr) {
+    return WPE_VIEW(g_weak_ref_get(weak));
+  }
+  // During the current single-view probe the parent's logical generation can
+  // advance while the same WebKitWebView instance is reused. Accept the sole
+  // registered view only when exactly one exists; multi-view mode stays strict.
+  if (g_hash_table_size(priv->views_by_generation) == 1) {
+    GHashTableIter iterator;
+    gpointer value = nullptr;
+    g_hash_table_iter_init(&iterator, priv->views_by_generation);
+    if (g_hash_table_iter_next(&iterator, nullptr, &value)) {
+      return WPE_VIEW(g_weak_ref_get(static_cast<GWeakRef*>(value)));
+    }
+  }
+  return nullptr;
+}
+
+void DispatchInputEvent(MocktailR36WpeDisplayPrivate* priv,
+                        const mocktail::runtime::WebViewInputEvent& input) {
+  WPEView* view = FindViewForGeneration(priv, input.surface_generation);
+  if (view == nullptr) return;
+
+  const WPEModifiers modifiers =
+      static_cast<WPEModifiers>(input.modifiers);
+  WPEEvent* event = nullptr;
+  switch (input.type) {
+    case mocktail::runtime::WebViewInputEventType::kPointerMove:
+      event = wpe_event_pointer_move_new(
+          WPE_EVENT_POINTER_MOVE, view, WPE_INPUT_SOURCE_MOUSE,
+          input.timestamp_ms, modifiers, input.x, input.y,
+          input.delta_x, input.delta_y);
+      break;
+    case mocktail::runtime::WebViewInputEventType::kPointerButton:
+      event = wpe_event_pointer_button_new(
+          (input.flags & 1U) != 0 ? WPE_EVENT_POINTER_DOWN : WPE_EVENT_POINTER_UP,
+          view, WPE_INPUT_SOURCE_MOUSE, input.timestamp_ms, modifiers,
+          input.code, input.x, input.y, input.code2 > 0 ? input.code2 : 1U);
+      break;
+    case mocktail::runtime::WebViewInputEventType::kPointerScroll:
+      event = wpe_event_scroll_new(
+          view, WPE_INPUT_SOURCE_MOUSE, input.timestamp_ms, modifiers,
+          input.delta_x, input.delta_y, (input.flags & 4U) != 0,
+          (input.flags & 8U) != 0, input.x, input.y);
+      break;
+    case mocktail::runtime::WebViewInputEventType::kKeyboard:
+      event = wpe_event_keyboard_new(
+          (input.flags & 1U) != 0 ? WPE_EVENT_KEYBOARD_KEY_DOWN
+                                  : WPE_EVENT_KEYBOARD_KEY_UP,
+          view, WPE_INPUT_SOURCE_KEYBOARD, input.timestamp_ms, modifiers,
+          input.code, input.code2);
+      break;
+    case mocktail::runtime::WebViewInputEventType::kTouch: {
+      WPEEventType type = WPE_EVENT_TOUCH_MOVE;
+      switch (input.code2) {
+        case 0: type = WPE_EVENT_TOUCH_DOWN; break;
+        case 1: type = WPE_EVENT_TOUCH_MOVE; break;
+        case 2: type = WPE_EVENT_TOUCH_UP; break;
+        case 3: type = WPE_EVENT_TOUCH_CANCEL; break;
+        default: break;
+      }
+      event = wpe_event_touch_new(type, view, WPE_INPUT_SOURCE_TOUCHSCREEN,
+                                  input.timestamp_ms, modifiers,
+                                  input.code, input.x, input.y);
+      break;
+    }
+    case mocktail::runtime::WebViewInputEventType::kWindowFocus:
+      if ((input.flags & 1U) != 0) wpe_view_focus_in(view);
+      else wpe_view_focus_out(view);
+      break;
+    case mocktail::runtime::WebViewInputEventType::kSurfaceResize: {
+      WPEToplevel* toplevel = wpe_view_get_toplevel(view);
+      if (toplevel != nullptr) {
+        wpe_toplevel_resize(toplevel, static_cast<int>(input.surface_width),
+                            static_cast<int>(input.surface_height));
+      }
+      break;
+    }
+  }
+  if (event != nullptr) {
+    wpe_view_event(view, event);
+    wpe_event_unref(event);
+  }
+  g_object_unref(view);
+}
+
 WPEView* MocktailR36WpeDisplayCreateView(WPEDisplay* display) {
   auto* view = WPE_VIEW(g_object_new(
       mocktail_r36_wpe_view_get_type(), "display", display, nullptr));
@@ -235,6 +343,11 @@ WPEView* MocktailR36WpeDisplayCreateView(WPEDisplay* display) {
   *generation = ++priv->next_surface_generation;
   g_object_set_data_full(G_OBJECT(view), "mocktail-r36-surface-generation",
                          generation, g_free);
+  auto* weak = g_new0(GWeakRef, 1);
+  g_weak_ref_init(weak, G_OBJECT(view));
+  auto* key = g_new(guint64, 1);
+  *key = *generation;
+  g_hash_table_insert(priv->views_by_generation, key, weak);
   return view;
 }
 
@@ -366,6 +479,10 @@ void MocktailR36WpeDisplayDispose(GObject* object) {
   // Let WPEDisplay terminate EGL before destroying the GBM device it belongs to.
   G_OBJECT_CLASS(mocktail_r36_wpe_display_parent_class)->dispose(object);
 
+  if (priv->views_by_generation != nullptr) {
+    g_hash_table_unref(priv->views_by_generation);
+    priv->views_by_generation = nullptr;
+  }
   if (priv->drm_device != nullptr) {
     wpe_drm_device_unref(priv->drm_device);
     priv->drm_device = nullptr;
@@ -419,6 +536,9 @@ void mocktail_r36_wpe_display_init(MocktailR36WpeDisplay* self) {
   priv->pending_frames =
       g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free,
                             PendingFrameDestroy);
+  priv->views_by_generation =
+      g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free,
+                            DestroyWeakView);
 }
 
 void MocktailR36WpeToplevelConstructed(GObject* object) {

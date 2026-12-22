@@ -7,6 +7,7 @@
 #include <array>
 #include <cerrno>
 #include <cstdint>
+#include <limits>
 #include <string>
 
 #include <gtest/gtest.h>
@@ -172,6 +173,76 @@ TEST(WebViewFrameTransportTest, RejectsInvalidMetadataAndDescriptorCounts) {
   EXPECT_FALSE(SendWebViewFrameEvent(
       sockets.sender(), WebViewFrameMessageType::kFrameError, 1, 1, 0, -1,
       &error));
+}
+
+TEST(WebViewFrameTransportTest, TransfersPointerAndKeyboardInputEvents) {
+  SocketPair sockets;
+  ASSERT_TRUE(sockets.valid());
+  std::string error;
+
+  WebViewInputEvent pointer{};
+  pointer.sequence = 23;
+  pointer.surface_generation = 7;
+  pointer.type = WebViewInputEventType::kPointerMove;
+  pointer.surface_width = 720;
+  pointer.surface_height = 720;
+  pointer.timestamp_ms = 321;
+  pointer.modifiers = 3;
+  pointer.x = 120.5f;
+  pointer.y = 456.25f;
+  pointer.delta_x = 1.0f;
+  pointer.delta_y = -2.0f;
+  ASSERT_TRUE(SendWebViewInputEvent(sockets.sender(), pointer, &error)) << error;
+
+  WebViewFrameMessage received;
+  ASSERT_TRUE(ReceiveWebViewFrameMessage(sockets.receiver(), &received, &error))
+      << error;
+  ASSERT_TRUE(received.has_input_event);
+  EXPECT_EQ(received.type, WebViewFrameMessageType::kInputEvent);
+  EXPECT_EQ(received.input_event.sequence, 23U);
+  EXPECT_EQ(received.input_event.surface_generation, 7U);
+  EXPECT_EQ(received.input_event.type, WebViewInputEventType::kPointerMove);
+  EXPECT_FLOAT_EQ(received.input_event.x, 120.5f);
+  EXPECT_FLOAT_EQ(received.input_event.y, 456.25f);
+  EXPECT_FLOAT_EQ(received.input_event.delta_y, -2.0f);
+  EXPECT_EQ(received.input_event.modifiers, 3U);
+
+  WebViewInputEvent key{};
+  key.sequence = 24;
+  key.surface_generation = 7;
+  key.type = WebViewInputEventType::kKeyboard;
+  key.surface_width = 720;
+  key.surface_height = 720;
+  key.timestamp_ms = 322;
+  key.code = 30;       // Linux evdev keycode.
+  key.code2 = 'a';     // XKB keysym.
+  key.flags = 1;       // key down.
+  ASSERT_TRUE(SendWebViewInputEvent(sockets.sender(), key, &error)) << error;
+  WebViewFrameMessage received_key;
+  ASSERT_TRUE(ReceiveWebViewFrameMessage(sockets.receiver(), &received_key,
+                                         &error)) << error;
+  ASSERT_TRUE(received_key.has_input_event);
+  EXPECT_EQ(received_key.input_event.type, WebViewInputEventType::kKeyboard);
+  EXPECT_EQ(received_key.input_event.code, 30U);
+  EXPECT_EQ(received_key.input_event.code2, static_cast<std::uint32_t>('a'));
+  EXPECT_EQ(received_key.input_event.flags, 1U);
+}
+
+TEST(WebViewFrameTransportTest, RejectsInvalidInputEvents) {
+  SocketPair sockets;
+  ASSERT_TRUE(sockets.valid());
+  WebViewInputEvent event{};
+  event.sequence = 1;
+  event.surface_generation = 1;
+  event.type = WebViewInputEventType::kTouch;
+  event.surface_width = 720;
+  event.surface_height = 720;
+  event.x = std::numeric_limits<float>::quiet_NaN();
+  std::string error;
+  EXPECT_FALSE(SendWebViewInputEvent(sockets.sender(), event, &error));
+  event.x = 0.5f;
+  event.pressure = 2.0f;
+  EXPECT_FALSE(SendWebViewInputEvent(sockets.sender(), event, &error));
 }
 
 TEST(WebViewFrameTransportTest, RejectsNonSequencePacketSockets) {

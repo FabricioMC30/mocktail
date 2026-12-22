@@ -16,6 +16,35 @@ enum class WebViewFrameMessageType : std::uint16_t {
   kFrameRendered = 2,
   kFrameRelease = 3,
   kFrameError = 4,
+  kInputEvent = 5,
+};
+
+enum class WebViewInputEventType : std::uint32_t {
+  kPointerMove = 1,
+  kPointerButton = 2,
+  kPointerScroll = 3,
+  kKeyboard = 4,
+  kTouch = 5,
+  kWindowFocus = 6,
+  kSurfaceResize = 7,
+};
+
+struct WebViewInputEvent final {
+  std::uint64_t sequence = 0;
+  std::uint64_t surface_generation = 0;
+  WebViewInputEventType type = WebViewInputEventType::kPointerMove;
+  std::uint32_t surface_width = 0;
+  std::uint32_t surface_height = 0;
+  std::uint32_t timestamp_ms = 0;
+  std::uint32_t code = 0;
+  std::uint32_t code2 = 0;
+  std::uint32_t modifiers = 0;
+  std::uint32_t flags = 0;
+  float x = 0.0f;
+  float y = 0.0f;
+  float delta_x = 0.0f;
+  float delta_y = 0.0f;
+  float pressure = 0.0f;
 };
 
 struct WebViewFramePlane final {
@@ -56,6 +85,8 @@ class WebViewFrameMessage final {
   std::uint32_t error_code = 0;
   bool has_rendering_fence = false;
   bool has_release_fence = false;
+  WebViewInputEvent input_event{};
+  bool has_input_event = false;
 };
 
 // The socket must be AF_UNIX/SOCK_SEQPACKET. The caller retains ownership of
@@ -79,6 +110,10 @@ bool SendWebViewFrameEvent(int socket_fd,
 
 // Receives exactly one packet. All received descriptors are transferred into
 // message or closed on every failure path.
+bool SendWebViewInputEvent(int socket_fd,
+                          const WebViewInputEvent& event,
+                          std::string* error = nullptr);
+
 bool ReceiveWebViewFrameMessage(int socket_fd,
                                WebViewFrameMessage* message,
                                std::string* error = nullptr);

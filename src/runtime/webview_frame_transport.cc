@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cerrno>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -21,6 +22,7 @@ constexpr std::size_t kHeaderSize = 64;
 constexpr std::size_t kPlaneSize = 8;
 constexpr std::size_t kMaxPacketSize =
     kHeaderSize + kMaximumWebViewFramePlanes * kPlaneSize;
+constexpr std::size_t kInputPacketSize = kHeaderSize + 32U;
 constexpr std::size_t kMaxFds = kMaximumWebViewFramePlanes + 1;
 constexpr std::uint32_t kRenderingFenceFlag = 1U;
 constexpr std::uint32_t kReleaseFenceFlag = 2U;
@@ -87,7 +89,24 @@ bool IsLifecycle(WebViewFrameMessageType type) {
 }
 bool IsKnownType(std::uint16_t type) {
   return type >= static_cast<std::uint16_t>(WebViewFrameMessageType::kFrameReady) &&
-         type <= static_cast<std::uint16_t>(WebViewFrameMessageType::kFrameError);
+         type <= static_cast<std::uint16_t>(WebViewFrameMessageType::kInputEvent);
+}
+
+bool IsKnownInputType(std::uint32_t type) {
+  return type >= static_cast<std::uint32_t>(WebViewInputEventType::kPointerMove) &&
+         type <= static_cast<std::uint32_t>(WebViewInputEventType::kSurfaceResize);
+}
+
+std::uint32_t FloatBits(float value) {
+  std::uint32_t bits = 0;
+  std::memcpy(&bits, &value, sizeof(bits));
+  return bits;
+}
+
+float BitsFloat(std::uint32_t bits) {
+  float value = 0.0f;
+  std::memcpy(&value, &bits, sizeof(value));
+  return value;
 }
 bool IsValidFd(int fd) { return fd >= 0 && fcntl(fd, F_GETFD) != -1; }
 
@@ -242,6 +261,57 @@ bool Decode(const unsigned char* packet, std::size_t packet_size,
   frame.frame_id = frame_id;
   frame.surface_generation = generation;
   std::size_t expected_fds = 0;
+  if (type == WebViewFrameMessageType::kInputEvent) {
+    if (declared_size != kInputPacketSize || fd_count != 0 ||
+        planes != 0 || !IsKnownInputType(format) ||
+        width == 0 || height == 0 ||
+        width > kMaximumWebViewFrameDimension ||
+        height > kMaximumWebViewFrameDimension ||
+        error_code > 0x7fffffffU) {
+      SetError(error, "input event packet metadata is malformed");
+      return false;
+    }
+    const std::uint32_t code = Get32(packet + kHeaderSize);
+    const std::uint32_t code2 = Get32(packet + kHeaderSize + 4U);
+    const float x = BitsFloat(Get32(packet + kHeaderSize + 8U));
+    const float y = BitsFloat(Get32(packet + kHeaderSize + 12U));
+    const float delta_x = BitsFloat(Get32(packet + kHeaderSize + 16U));
+    const float delta_y = BitsFloat(Get32(packet + kHeaderSize + 20U));
+    const float pressure = BitsFloat(Get32(packet + kHeaderSize + 24U));
+    const std::uint32_t reserved = Get32(packet + kHeaderSize + 28U);
+    if (reserved != 0 || !std::isfinite(x) || !std::isfinite(y) ||
+        !std::isfinite(delta_x) || !std::isfinite(delta_y) ||
+        !std::isfinite(pressure) || pressure < 0.0f || pressure > 1.0f) {
+      SetError(error, "input event coordinates or reserved field are invalid");
+      return false;
+    }
+    if ((flags & ~0x0fU) != 0) {
+      SetError(error, "input event flags are unsupported");
+      return false;
+    }
+    message->Reset();
+    message->type = type;
+    message->frame.frame_id = frame_id;
+    message->frame.surface_generation = generation;
+    message->input_event.sequence = frame_id;
+    message->input_event.surface_generation = generation;
+    message->input_event.type = static_cast<WebViewInputEventType>(format);
+    message->input_event.surface_width = width;
+    message->input_event.surface_height = height;
+    message->input_event.timestamp_ms = error_code;
+    message->input_event.code = code;
+    message->input_event.code2 = code2;
+    message->input_event.modifiers = static_cast<std::uint32_t>(modifier);
+    message->input_event.flags = flags;
+    message->input_event.x = x;
+    message->input_event.y = y;
+    message->input_event.delta_x = delta_x;
+    message->input_event.delta_y = delta_y;
+    message->input_event.pressure = pressure;
+    message->has_input_event = true;
+    return true;
+  }
+
   if (type == WebViewFrameMessageType::kFrameReady) {
     if (planes == 0 || planes > kMaximumWebViewFramePlanes ||
         declared_size != kHeaderSize + planes * kPlaneSize ||
@@ -321,6 +391,10 @@ WebViewFrameMessage& WebViewFrameMessage::operator=(
   other.error_code = 0;
   other.has_rendering_fence = false;
   other.has_release_fence = false;
+  input_event = other.input_event;
+  has_input_event = other.has_input_event;
+  other.input_event = {};
+  other.has_input_event = false;
   other.frame = {};
   other.type = WebViewFrameMessageType::kFrameError;
   return *this;
@@ -337,6 +411,8 @@ void WebViewFrameMessage::Reset() noexcept {
   error_code = 0;
   has_rendering_fence = false;
   has_release_fence = false;
+  input_event = {};
+  has_input_event = false;
   type = WebViewFrameMessageType::kFrameError;
 }
 
@@ -448,6 +524,47 @@ bool SendWebViewFrameEvent(int socket_fd,
   const int fds[] = {release_fence_fd};
   return SendPacket(socket_fd, packet.data(), kHeaderSize,
                     has_fence ? fds : nullptr, has_fence ? 1U : 0U, error);
+}
+
+bool SendWebViewInputEvent(int socket_fd,
+                          const WebViewInputEvent& event,
+                          std::string* error) {
+  if (!IsSeqPacketUnixSocket(socket_fd, error)) return false;
+  if (event.sequence == 0 || event.surface_generation == 0 ||
+      event.surface_width == 0 || event.surface_height == 0 ||
+      event.surface_width > kMaximumWebViewFrameDimension ||
+      event.surface_height > kMaximumWebViewFrameDimension ||
+      !IsKnownInputType(static_cast<std::uint32_t>(event.type)) ||
+      (event.flags & ~0x0fU) != 0 ||
+      !std::isfinite(event.x) || !std::isfinite(event.y) ||
+      !std::isfinite(event.delta_x) || !std::isfinite(event.delta_y) ||
+      !std::isfinite(event.pressure) || event.pressure < 0.0f ||
+      event.pressure > 1.0f) {
+    SetError(error, "input event data is invalid");
+    return false;
+  }
+
+  WebViewFrameMetadata frame{};
+  frame.frame_id = event.sequence;
+  frame.surface_generation = event.surface_generation;
+  frame.width = event.surface_width;
+  frame.height = event.surface_height;
+  frame.pixel_format = static_cast<std::uint32_t>(event.type);
+  frame.modifier = event.modifiers;
+  const auto packet = Encode(WebViewFrameMessageType::kInputEvent,
+                             static_cast<std::uint32_t>(kInputPacketSize), 0,
+                             frame, event.timestamp_ms, event.flags);
+  auto mutable_packet = packet;
+  Put32(mutable_packet.data() + kHeaderSize, event.code);
+  Put32(mutable_packet.data() + kHeaderSize + 4U, event.code2);
+  Put32(mutable_packet.data() + kHeaderSize + 8U, FloatBits(event.x));
+  Put32(mutable_packet.data() + kHeaderSize + 12U, FloatBits(event.y));
+  Put32(mutable_packet.data() + kHeaderSize + 16U, FloatBits(event.delta_x));
+  Put32(mutable_packet.data() + kHeaderSize + 20U, FloatBits(event.delta_y));
+  Put32(mutable_packet.data() + kHeaderSize + 24U, FloatBits(event.pressure));
+  Put32(mutable_packet.data() + kHeaderSize + 28U, 0);
+  return SendPacket(socket_fd, mutable_packet.data(), kInputPacketSize,
+                    nullptr, 0, error);
 }
 
 bool ReceiveWebViewFrameMessage(int socket_fd,
