@@ -12,6 +12,8 @@ namespace window {
 
 using PlatformEventObserver = void (*)(void* context,
                                        const platform::PlatformEvent& event);
+using PlatformEventFilter = bool (*)(void* context,
+                                     const platform::PlatformEvent& event);
 
 // One process-scoped consumer receives events synchronously from the sole SDL
 // polling loop. Clear and Deactivate remove the observer first, then wait for
@@ -26,6 +28,8 @@ class PlatformEventObserverGate final {
     }
     observer_ = nullptr;
     context_ = nullptr;
+    filter_ = nullptr;
+    filter_context_ = nullptr;
     clearing_ = false;
     active_ = true;
     return true;
@@ -36,6 +40,8 @@ class PlatformEventObserverGate final {
     active_ = false;
     observer_ = nullptr;
     context_ = nullptr;
+    filter_ = nullptr;
+    filter_context_ = nullptr;
     condition_.wait(lock, [this] { return in_flight_ == 0; });
   }
 
@@ -64,24 +70,54 @@ class PlatformEventObserverGate final {
     condition_.notify_all();
   }
 
+  bool RegisterFilter(PlatformEventFilter filter, void* context) {
+    if (filter == nullptr || context == nullptr) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!active_ || clearing_) return false;
+    if (filter_ != nullptr) return filter_ == filter && filter_context_ == context;
+    filter_ = filter;
+    filter_context_ = context;
+    return true;
+  }
+
+  void ClearFilter() {
+    std::unique_lock<std::mutex> lock(mutex_);
+    condition_.wait(lock, [this] { return !clearing_; });
+    clearing_ = true;
+    filter_ = nullptr;
+    filter_context_ = nullptr;
+    condition_.wait(lock, [this] { return in_flight_ == 0; });
+    clearing_ = false;
+    lock.unlock();
+    condition_.notify_all();
+  }
+
   bool HasObserver() {
     std::lock_guard<std::mutex> lock(mutex_);
     return active_ && observer_ != nullptr;
   }
 
+  bool HasFilter() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return active_ && filter_ != nullptr;
+  }
+
   void Notify(const platform::PlatformEvent& event) {
     PlatformEventObserver observer = nullptr;
-    void* context = nullptr;
+    PlatformEventFilter filter = nullptr;
+    void* observer_context = nullptr;
+    void* filter_context = nullptr;
     {
       std::lock_guard<std::mutex> lock(mutex_);
-      if (!active_ || observer_ == nullptr) {
-        return;
-      }
+      if (!active_ || (observer_ == nullptr && filter_ == nullptr)) return;
       observer = observer_;
-      context = context_;
+      observer_context = context_;
+      filter = filter_;
+      filter_context = filter_context_;
       ++in_flight_;
     }
-    observer(context, event);
+    const bool consumed = filter != nullptr && filter(filter_context, event);
+    if (!consumed && observer != nullptr) observer(observer_context, event);
     {
       std::lock_guard<std::mutex> lock(mutex_);
       --in_flight_;
@@ -94,6 +130,8 @@ class PlatformEventObserverGate final {
   std::condition_variable condition_;
   PlatformEventObserver observer_ = nullptr;
   void* context_ = nullptr;
+  PlatformEventFilter filter_ = nullptr;
+  void* filter_context_ = nullptr;
   std::size_t in_flight_ = 0;
   bool clearing_ = false;
   bool active_ = false;

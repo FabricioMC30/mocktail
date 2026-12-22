@@ -12,6 +12,7 @@
 #include <string_view>
 
 #include "mocktail/status.h"
+#include "mocktail/platform/platform_runtime.h"
 #include "runtime/owned_pthread.h"
 #include "runtime/roblox_browser_service_bridge.h"
 #include "runtime/roblox_call_protocol_bridge.h"
@@ -207,6 +208,11 @@ class RobloxExperienceComposition final {
   // mutate the surface that the other one opened.
   Status CloseWebSurface();
   void HandleWebSurfaceExit(uint64_t process_generation);
+  static bool FilterWebSurfacePlatformEvent(
+      void* context, const platform::PlatformEvent& event);
+  bool ForwardWebSurfacePlatformEvent(const platform::PlatformEvent& event);
+  bool SetWebSurfaceInputEnabled(bool enabled,
+                                 uint64_t expected_process_generation = 0);
   Status Dispatch(const RobloxExperienceLaunchRequest& request);
   Status PromoteAuthenticatedSession();
   Status RefreshLateSurface();
@@ -244,6 +250,7 @@ class RobloxExperienceComposition final {
   mutable std::mutex mutex_;
   std::mutex surface_operation_mutex_;
   std::mutex web_surface_operation_mutex_;
+  std::mutex web_surface_filter_mutex_;
   RobloxLuaAppExperienceReadiness readiness_;
   std::unique_ptr<GlobalObjects> objects_;
   std::shared_ptr<RobloxFreshGameLaunchController> controller_;
@@ -259,6 +266,9 @@ class RobloxExperienceComposition final {
   WebSurfaceRoute web_surface_route_ = WebSurfaceRoute::kNone;
   uint64_t web_surface_process_generation_ = 0;
   uint64_t web_surface_logical_generation_ = 0;
+  uint64_t next_web_surface_input_sequence_ = 1;
+  bool web_surface_visible_ = false;
+  bool web_surface_input_filter_registered_ = false;
   uint64_t next_web_surface_process_generation_ = 1;
   uint64_t next_web_surface_logical_generation_ = 1;
   SecureWebViewRobloxCookie web_view_cookie_;

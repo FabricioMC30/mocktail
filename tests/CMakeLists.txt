@@ -672,6 +672,13 @@ target_include_directories(roblox_output_device_bridge_test PRIVATE
 )
 mocktail_apply_compile_options(roblox_output_device_bridge_test)
 
+add_executable(platform_event_observer_gate_test platform_event_observer_gate_test.cc)
+target_include_directories(platform_event_observer_gate_test PRIVATE
+  ${PROJECT_SOURCE_DIR}/src
+)
+target_link_libraries(platform_event_observer_gate_test PRIVATE GTest::gtest_main)
+mocktail_apply_compile_options(platform_event_observer_gate_test)
+
 add_executable(window_text_input_owner_test
   window_text_input_owner_test.cc
 )
@@ -1078,6 +1085,7 @@ gtest_discover_tests(window_state_store_test)
 gtest_discover_tests(roblox_fullscreen_menu_request_gate_test)
 gtest_discover_tests(roblox_fullscreen_runtime_bridge_test)
 gtest_discover_tests(roblox_output_device_bridge_test)
+gtest_discover_tests(platform_event_observer_gate_test)
 gtest_discover_tests(window_text_input_owner_test)
 gtest_discover_tests(window_pointer_capture_owner_test)
 gtest_discover_tests(roblox_text_input_jni_bridge_test)

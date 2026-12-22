@@ -1705,6 +1705,13 @@ bool SetPlatformEventObserver(PlatformEventObserver observer, void* context) {
   return g_platform_event_observer.Register(observer, context);
 }
 void ClearPlatformEventObserver() { g_platform_event_observer.Clear(); }
+bool SetPlatformEventFilter(PlatformEventFilter filter, void* context) {
+  return g_platform_event_observer.RegisterFilter(filter, context);
+}
+void ClearPlatformEventFilter() {
+  g_platform_event_observer.ClearFilter();
+}
+
 
 bool SetMouseLockQueryCallback(MouseLockQueryCallback callback, void* context) {
   return g_pointer_capture_owner != nullptr &&

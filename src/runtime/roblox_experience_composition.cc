@@ -8,6 +8,8 @@
 #include <filesystem>
 #include <limits>
 #include <utility>
+#include <SDL3/SDL.h>
+#include <linux/input-event-codes.h>
 
 #include "jnivm/jnivm.h"
 #include "runtime/external_launch_broker.h"
@@ -23,7 +25,107 @@ constexpr size_t kMaxPendingLaunchRequests = 8;
 // libroblox's static TLS requires the proven 16 MiB guest-thread stack floor.
 constexpr size_t kLaunchWorkerStackSize = 64ULL * 1024 * 1024;
 constexpr std::chrono::milliseconds kWebSurfaceReadyTimeout{3000};
+
 constexpr char kRobloxBaseUrl[] = "https://www.roblox.com/";
+
+std::uint32_t WebViewModifiersFromSdl(std::uint32_t modifiers) {
+  std::uint32_t result = 0;
+  if ((modifiers & SDL_KMOD_CTRL) != 0) result |= (1U << 0);
+  if ((modifiers & SDL_KMOD_SHIFT) != 0) result |= (1U << 1);
+  if ((modifiers & SDL_KMOD_ALT) != 0) result |= (1U << 2);
+  if ((modifiers & SDL_KMOD_GUI) != 0) result |= (1U << 3);
+  if ((modifiers & SDL_KMOD_CAPS) != 0) result |= (1U << 4);
+  return result;
+}
+
+std::uint32_t WebViewEvdevKeycode(std::uint32_t raw_scancode) {
+  switch (static_cast<SDL_Scancode>(raw_scancode)) {
+    case SDL_SCANCODE_A: return KEY_A; case SDL_SCANCODE_B: return KEY_B;
+    case SDL_SCANCODE_C: return KEY_C; case SDL_SCANCODE_D: return KEY_D;
+    case SDL_SCANCODE_E: return KEY_E; case SDL_SCANCODE_F: return KEY_F;
+    case SDL_SCANCODE_G: return KEY_G; case SDL_SCANCODE_H: return KEY_H;
+    case SDL_SCANCODE_I: return KEY_I; case SDL_SCANCODE_J: return KEY_J;
+    case SDL_SCANCODE_K: return KEY_K; case SDL_SCANCODE_L: return KEY_L;
+    case SDL_SCANCODE_M: return KEY_M; case SDL_SCANCODE_N: return KEY_N;
+    case SDL_SCANCODE_O: return KEY_O; case SDL_SCANCODE_P: return KEY_P;
+    case SDL_SCANCODE_Q: return KEY_Q; case SDL_SCANCODE_R: return KEY_R;
+    case SDL_SCANCODE_S: return KEY_S; case SDL_SCANCODE_T: return KEY_T;
+    case SDL_SCANCODE_U: return KEY_U; case SDL_SCANCODE_V: return KEY_V;
+    case SDL_SCANCODE_W: return KEY_W; case SDL_SCANCODE_X: return KEY_X;
+    case SDL_SCANCODE_Y: return KEY_Y; case SDL_SCANCODE_Z: return KEY_Z;
+    case SDL_SCANCODE_1: return KEY_1; case SDL_SCANCODE_2: return KEY_2;
+    case SDL_SCANCODE_3: return KEY_3; case SDL_SCANCODE_4: return KEY_4;
+    case SDL_SCANCODE_5: return KEY_5; case SDL_SCANCODE_6: return KEY_6;
+    case SDL_SCANCODE_7: return KEY_7; case SDL_SCANCODE_8: return KEY_8;
+    case SDL_SCANCODE_9: return KEY_9; case SDL_SCANCODE_0: return KEY_0;
+    case SDL_SCANCODE_RETURN: return KEY_ENTER;
+    case SDL_SCANCODE_ESCAPE: return KEY_ESC;
+    case SDL_SCANCODE_BACKSPACE: return KEY_BACKSPACE;
+    case SDL_SCANCODE_TAB: return KEY_TAB;
+    case SDL_SCANCODE_SPACE: return KEY_SPACE;
+    case SDL_SCANCODE_MINUS: return KEY_MINUS;
+    case SDL_SCANCODE_EQUALS: return KEY_EQUAL;
+    case SDL_SCANCODE_LEFTBRACKET: return KEY_LEFTBRACE;
+    case SDL_SCANCODE_RIGHTBRACKET: return KEY_RIGHTBRACE;
+    case SDL_SCANCODE_BACKSLASH: return KEY_BACKSLASH;
+    case SDL_SCANCODE_SEMICOLON: return KEY_SEMICOLON;
+    case SDL_SCANCODE_APOSTROPHE: return KEY_APOSTROPHE;
+    case SDL_SCANCODE_GRAVE: return KEY_GRAVE;
+    case SDL_SCANCODE_COMMA: return KEY_COMMA;
+    case SDL_SCANCODE_PERIOD: return KEY_DOT;
+    case SDL_SCANCODE_SLASH: return KEY_SLASH;
+    case SDL_SCANCODE_LEFT: return KEY_LEFT; case SDL_SCANCODE_RIGHT: return KEY_RIGHT;
+    case SDL_SCANCODE_UP: return KEY_UP; case SDL_SCANCODE_DOWN: return KEY_DOWN;
+    case SDL_SCANCODE_HOME: return KEY_HOME; case SDL_SCANCODE_END: return KEY_END;
+    case SDL_SCANCODE_PAGEUP: return KEY_PAGEUP; case SDL_SCANCODE_PAGEDOWN: return KEY_PAGEDOWN;
+    case SDL_SCANCODE_INSERT: return KEY_INSERT; case SDL_SCANCODE_DELETE: return KEY_DELETE;
+    case SDL_SCANCODE_LSHIFT: return KEY_LEFTSHIFT; case SDL_SCANCODE_RSHIFT: return KEY_RIGHTSHIFT;
+    case SDL_SCANCODE_LCTRL: return KEY_LEFTCTRL; case SDL_SCANCODE_RCTRL: return KEY_RIGHTCTRL;
+    case SDL_SCANCODE_LALT: return KEY_LEFTALT; case SDL_SCANCODE_RALT: return KEY_RIGHTALT;
+    case SDL_SCANCODE_F1: return KEY_F1; case SDL_SCANCODE_F2: return KEY_F2;
+    case SDL_SCANCODE_F3: return KEY_F3; case SDL_SCANCODE_F4: return KEY_F4;
+    case SDL_SCANCODE_F5: return KEY_F5; case SDL_SCANCODE_F6: return KEY_F6;
+    case SDL_SCANCODE_F7: return KEY_F7; case SDL_SCANCODE_F8: return KEY_F8;
+    case SDL_SCANCODE_F9: return KEY_F9; case SDL_SCANCODE_F10: return KEY_F10;
+    case SDL_SCANCODE_F11: return KEY_F11; case SDL_SCANCODE_F12: return KEY_F12;
+    default: return 0;
+  }
+}
+
+std::uint32_t WebViewXkbKeyval(std::uint32_t raw_keycode) {
+  switch (static_cast<SDL_Keycode>(raw_keycode)) {
+    case SDLK_RETURN: return 0xff0d; case SDLK_ESCAPE: return 0xff1b;
+    case SDLK_BACKSPACE: return 0xff08; case SDLK_TAB: return 0xff09;
+    case SDLK_DELETE: return 0xffff; case SDLK_INSERT: return 0xff63;
+    case SDLK_HOME: return 0xff50; case SDLK_END: return 0xff57;
+    case SDLK_PAGEUP: return 0xff55; case SDLK_PAGEDOWN: return 0xff56;
+    case SDLK_LEFT: return 0xff51; case SDLK_UP: return 0xff52;
+    case SDLK_RIGHT: return 0xff53; case SDLK_DOWN: return 0xff54;
+    case SDLK_F1: return 0xffbe; case SDLK_F2: return 0xffbf;
+    case SDLK_F3: return 0xffc0; case SDLK_F4: return 0xffc1;
+    case SDLK_F5: return 0xffc2; case SDLK_F6: return 0xffc3;
+    case SDLK_F7: return 0xffc4; case SDLK_F8: return 0xffc5;
+    case SDLK_F9: return 0xffc6; case SDLK_F10: return 0xffc7;
+    case SDLK_F11: return 0xffc8; case SDLK_F12: return 0xffc9;
+    default:
+      return raw_keycode >= 0x20 && raw_keycode <= 0x7e ? raw_keycode : 0;
+  }
+}
+
+std::uint32_t WebViewPointerModifiers(std::uint32_t buttons) {
+  std::uint32_t result = 0;
+  if ((buttons & SDL_BUTTON_LMASK) != 0) result |= (1U << 8);
+  if ((buttons & SDL_BUTTON_MMASK) != 0) result |= (1U << 9);
+  if ((buttons & SDL_BUTTON_RMASK) != 0) result |= (1U << 10);
+  return result;
+}
+
+float LogicalToPixel(float value, int logical_extent, int pixel_extent) {
+  if (logical_extent <= 0 || pixel_extent <= 0) return value;
+  return value * static_cast<float>(pixel_extent) /
+         static_cast<float>(logical_extent);
+}
+
 
 Status Invalid(std::string message) {
   return Status::Error(StatusCode::kInvalidArgument, std::move(message));
@@ -637,11 +739,15 @@ Status RobloxExperienceComposition::OpenWebSurface(
     HandleWebSurfaceExit(process_generation);
     return Unavailable("Roblox web surface exited while committing route");
   }
+  if (!SetWebSurfaceInputEnabled(presentation.visible)) {
+    std::fprintf(stderr, "  [webview] SDL input filter unavailable; browser input may remain with Roblox\\n");
+  }
   return Status::Ok();
 }
 
 Status RobloxExperienceComposition::CloseWebSurface() {
   std::lock_guard<std::mutex> operation_lock(web_surface_operation_mutex_);
+  (void)SetWebSurfaceInputEnabled(false);
   std::shared_ptr<WebViewHelperProcess> process;
   WebViewHelperExitObserver exit_observer;
   {
@@ -669,6 +775,157 @@ Status RobloxExperienceComposition::CloseWebSurface() {
   return Status::Ok();
 }
 
+bool RobloxExperienceComposition::FilterWebSurfacePlatformEvent(
+    void* context, const platform::PlatformEvent& event) {
+  auto* composition = static_cast<RobloxExperienceComposition*>(context);
+  return composition != nullptr &&
+         composition->ForwardWebSurfacePlatformEvent(event);
+}
+
+bool RobloxExperienceComposition::SetWebSurfaceInputEnabled(
+    bool enabled, uint64_t expected_process_generation) {
+  std::lock_guard<std::mutex> filter_lock(web_surface_filter_mutex_);
+  if (enabled) {
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      if (web_surface_route_ == WebSurfaceRoute::kNone ||
+          web_surface_process_ == nullptr || !web_surface_process_->running()) {
+        web_surface_visible_ = false;
+        return false;
+      }
+      web_surface_visible_ = true;
+    }
+    const bool registered = window::SetPlatformEventFilter(
+        &RobloxExperienceComposition::FilterWebSurfacePlatformEvent, this);
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      web_surface_input_filter_registered_ = registered;
+    }
+    return registered;
+  }
+
+  bool clear_filter = false;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (expected_process_generation != 0 &&
+        web_surface_process_generation_ != expected_process_generation) {
+      return true;
+    }
+    web_surface_visible_ = false;
+    clear_filter = web_surface_input_filter_registered_;
+    web_surface_input_filter_registered_ = false;
+  }
+  if (clear_filter) {
+    window::ClearPlatformEventFilter();
+  }
+  return true;
+}
+
+bool RobloxExperienceComposition::ForwardWebSurfacePlatformEvent(
+    const platform::PlatformEvent& event) {
+  std::shared_ptr<WebViewHelperProcess> process;
+  uint64_t generation = 0;
+  uint64_t sequence = 0;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!web_surface_visible_ || !web_surface_input_filter_registered_ ||
+        web_surface_route_ == WebSurfaceRoute::kNone ||
+        web_surface_process_ == nullptr ||
+        !web_surface_process_->running()) {
+      return false;
+    }
+    process = web_surface_process_;
+    generation = web_surface_logical_generation_;
+    sequence = next_web_surface_input_sequence_++;
+    if (next_web_surface_input_sequence_ == 0) next_web_surface_input_sequence_ = 1;
+  }
+  if (generation == 0 || sequence == 0) return false;
+
+  const auto viewport = window::GetWindowViewportSnapshot();
+  if (viewport.logical_width <= 0 || viewport.logical_height <= 0 ||
+      viewport.pixel_width <= 0 || viewport.pixel_height <= 0 ||
+      viewport.pixel_width > 8192 || viewport.pixel_height > 8192) {
+    return false;
+  }
+
+  WebViewInputEvent input{};
+  input.sequence = sequence;
+  input.surface_generation = generation;
+  input.surface_width = static_cast<uint32_t>(viewport.pixel_width);
+  input.surface_height = static_cast<uint32_t>(viewport.pixel_height);
+  input.timestamp_ms = static_cast<uint32_t>(event.timestamp_ns / 1000000ULL);
+
+  bool consume = false;
+  if (const auto* key = std::get_if<platform::KeyEvent>(&event.payload)) {
+    input.type = WebViewInputEventType::kKeyboard;
+    input.code = WebViewEvdevKeycode(static_cast<uint32_t>(key->scancode));
+    input.code2 = WebViewXkbKeyval(static_cast<uint32_t>(key->keycode));
+    if (input.code == 0 || input.code2 == 0) return false;
+    input.modifiers = WebViewModifiersFromSdl(key->modifiers);
+    input.flags = (key->pressed ? 1U : 0U) | (key->repeat ? 2U : 0U);
+    consume = true;
+  } else if (const auto* motion =
+                 std::get_if<platform::MouseMotionEvent>(&event.payload)) {
+    input.type = WebViewInputEventType::kPointerMove;
+    input.x = LogicalToPixel(motion->x, viewport.logical_width, viewport.pixel_width);
+    input.y = LogicalToPixel(motion->y, viewport.logical_height, viewport.pixel_height);
+    input.delta_x = LogicalToPixel(motion->delta_x, viewport.logical_width, viewport.pixel_width);
+    input.delta_y = LogicalToPixel(motion->delta_y, viewport.logical_height, viewport.pixel_height);
+    input.modifiers = WebViewPointerModifiers(motion->buttons);
+    consume = true;
+  } else if (const auto* button =
+                 std::get_if<platform::MouseButtonEvent>(&event.payload)) {
+    if (button->button < 1 || button->button > 3) return false;
+    input.type = WebViewInputEventType::kPointerButton;
+    input.code = button->button;
+    input.code2 = button->clicks;
+    input.x = LogicalToPixel(button->x, viewport.logical_width, viewport.pixel_width);
+    input.y = LogicalToPixel(button->y, viewport.logical_height, viewport.pixel_height);
+    input.flags = button->pressed ? 1U : 0U;
+    consume = true;
+  } else if (const auto* wheel =
+                 std::get_if<platform::MouseWheelEvent>(&event.payload)) {
+    input.type = WebViewInputEventType::kPointerScroll;
+    input.x = LogicalToPixel(wheel->mouse_x, viewport.logical_width, viewport.pixel_width);
+    input.y = LogicalToPixel(wheel->mouse_y, viewport.logical_height, viewport.pixel_height);
+    input.delta_x = wheel->delta_x;
+    input.delta_y = wheel->delta_y;
+    consume = true;
+  } else if (const auto* touch =
+                 std::get_if<platform::TouchEvent>(&event.payload)) {
+    input.type = WebViewInputEventType::kTouch;
+    input.code = static_cast<uint32_t>(touch->finger_id);
+    input.code2 = static_cast<uint32_t>(touch->action);
+    input.x = touch->x * static_cast<float>(viewport.pixel_width);
+    input.y = touch->y * static_cast<float>(viewport.pixel_height);
+    input.delta_x = touch->delta_x * static_cast<float>(viewport.pixel_width);
+    input.delta_y = touch->delta_y * static_cast<float>(viewport.pixel_height);
+    input.pressure = touch->pressure;
+    consume = true;
+  } else if (const auto* focus =
+                 std::get_if<platform::WindowFocusEvent>(&event.payload)) {
+    input.type = WebViewInputEventType::kWindowFocus;
+    input.flags = focus->focused ? 1U : 0U;
+    consume = false;
+  } else if (const auto* resized =
+                 std::get_if<platform::WindowResizedEvent>(&event.payload)) {
+    if (resized->pixel_width <= 0 || resized->pixel_height <= 0 ||
+        resized->pixel_width > 8192 || resized->pixel_height > 8192) return false;
+    input.type = WebViewInputEventType::kSurfaceResize;
+    input.surface_width = static_cast<uint32_t>(resized->pixel_width);
+    input.surface_height = static_cast<uint32_t>(resized->pixel_height);
+    consume = false;
+  } else if (std::holds_alternative<platform::TextInputEvent>(event.payload) ||
+             std::holds_alternative<platform::TextEditingEvent>(event.payload)) {
+    return true;
+  } else {
+    return false;
+  }
+
+  if (!process->SendInputEvent(input)) return false;
+  return consume;
+}
+
 void RobloxExperienceComposition::WebSurfaceExited(void* context) {
   auto* exit_context = static_cast<WebSurfaceExitContext*>(context);
   if (exit_context == nullptr || exit_context->target == nullptr ||
@@ -684,6 +941,14 @@ void RobloxExperienceComposition::WebSurfaceExited(void* context) {
 
 void RobloxExperienceComposition::HandleWebSurfaceExit(
     uint64_t process_generation) {
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (web_surface_process_generation_ != process_generation) {
+      return;
+    }
+  }
+  (void)SetWebSurfaceInputEnabled(false, process_generation);
+
   WebViewHelperExitObserver exit_observer;
   {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -748,9 +1013,13 @@ Status RobloxExperienceComposition::DispatchWebViewMutate(
   if (request.title.has_value() && !process->SetTitle(*request.title)) {
     return Unavailable("could not update the WebView window title");
   }
-  if (request.is_visible.has_value() &&
-      !process->SetVisible(*request.is_visible)) {
-    return Unavailable("could not update WebView window visibility");
+  if (request.is_visible.has_value()) {
+    if (!process->SetVisible(*request.is_visible)) {
+      return Unavailable("could not update WebView window visibility");
+    }
+    if (!composition->SetWebSurfaceInputEnabled(*request.is_visible)) {
+      std::fprintf(stderr, "  [webview] input filter could not be updated\\n");
+    }
   }
   if (request.show_domain_as_title.has_value() &&
       !process->SetShowDomainAsTitle(*request.show_domain_as_title)) {
@@ -885,8 +1154,13 @@ Status RobloxExperienceComposition::DispatchBrowserServiceConfig(
   if (request.title.has_value() && !process->SetTitle(*request.title)) {
     return Unavailable("could not update BrowserService title");
   }
-  if (request.visible.has_value() && !process->SetVisible(*request.visible)) {
-    return Unavailable("could not update BrowserService visibility");
+  if (request.visible.has_value()) {
+    if (!process->SetVisible(*request.visible)) {
+      return Unavailable("could not update BrowserService visibility");
+    }
+    if (!composition->SetWebSurfaceInputEnabled(*request.visible)) {
+      std::fprintf(stderr, "  [browser] input filter could not be updated\\n");
+    }
   }
   if (request.back_navigation_disabled.has_value() &&
       !process->SetBackNavigationDisabled(*request.back_navigation_disabled)) {
@@ -1584,6 +1858,7 @@ GameSessionUpdateResult RobloxExperienceComposition::SurfaceDestroyed(
 }
 
 Status RobloxExperienceComposition::Shutdown() {
+  (void)SetWebSurfaceInputEnabled(false);
   std::lock_guard<std::mutex> surface_operation_lock(surface_operation_mutex_);
   std::unique_ptr<RobloxExperienceLaunchBridge> bridge;
   std::unique_ptr<RobloxWebViewBridge> web_view_bridge;

@@ -78,6 +78,8 @@ platform::DisplayRefreshCapabilities GetDisplayRefreshCapabilities();
 // Registers the sole consumer of converted input and focus events.
 bool SetPlatformEventObserver(PlatformEventObserver observer, void* context);
 void ClearPlatformEventObserver();
+bool SetPlatformEventFilter(PlatformEventFilter filter, void* context);
+void ClearPlatformEventFilter();
 
 // Applies MouseBehavior.LockCenter through SDL relative mouse mode.
 bool SetMouseLockQueryCallback(MouseLockQueryCallback callback, void* context);
