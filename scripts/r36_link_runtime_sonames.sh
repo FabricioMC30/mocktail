@@ -80,6 +80,10 @@ create_link() {
 }
 
 failures=0
+create_link libEGL.so 'libEGL.so.*' || failures=$((failures + 1))
+create_link libGLESv2.so 'libGLESv2.so.*' || failures=$((failures + 1))
+create_link libgbm.so 'libgbm.so.*' || failures=$((failures + 1))
+create_link libdrm.so 'libdrm.so.*' || failures=$((failures + 1))
 create_link libcurl.so 'libcurl.so.*' || failures=$((failures + 1))
 create_link libssl.so 'libssl.so.*' || failures=$((failures + 1))
 create_link libcrypto.so 'libcrypto.so.*' || failures=$((failures + 1))

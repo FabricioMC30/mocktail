@@ -22,6 +22,16 @@ grep -q 'SendFrameReleased' "$ROOT/include/runtime/webview_helper_launcher.h"
 grep -q 'ReceiveWebViewFrameMessage' "$ROOT/src/runtime/webview_helper_launcher.cc"
 grep -q 'PassesSeparateFrameSocketOnDescriptor199' "$ROOT/tests/webview_helper_launcher_test.cc"
 bash -n "$ROOT/scripts/r36_link_runtime_sonames.sh"
+bash -n "$ROOT/scripts/r36_bundle_runtime_deps.sh"
+grep -q "r36_link_runtime_sonames.sh" "$ROOT/scripts/build_r36.sh"
+grep -q "create_link libEGL.so" "$ROOT/scripts/r36_link_runtime_sonames.sh"
+grep -q "create_link libGLESv2.so" "$ROOT/scripts/r36_link_runtime_sonames.sh"
+grep -q "create_link libgbm.so" "$ROOT/scripts/r36_link_runtime_sonames.sh"
+grep -q "create_link libdrm.so" "$ROOT/scripts/r36_link_runtime_sonames.sh"
+if grep -Fq '\${' "$ROOT/scripts/r36_bundle_runtime_deps.sh"; then
+  echo "Bundle runtime script contains escaped shell parameter expansions." >&2
+  exit 1
+fi
 set +e
 R36_SYSROOT="$TMP/no-sysroot" bash "$ROOT/scripts/r36_link_runtime_sonames.sh" >"$TMP/link-names.log" 2>&1
 link_status=$?

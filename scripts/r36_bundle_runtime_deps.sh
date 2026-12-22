@@ -3,9 +3,9 @@
 # Reads the host-side sysroot only; never writes to ArkOS.
 set -euo pipefail
 
-ROOT="$(cd -- "$(dirname -- "\${BASH_SOURCE[0]}")/.." && pwd -P)"
-SYSROOT_INPUT="\${R36_SYSROOT:-$ROOT/sysroot}"
-STAGE_INPUT="\${R36_STAGE_DIR:-$ROOT/dist/r36-root}"
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+SYSROOT_INPUT="${R36_SYSROOT:-$ROOT/sysroot}"
+STAGE_INPUT="${R36_STAGE_DIR:-$ROOT/dist/r36-root}"
 
 SYSROOT="$(cd -- "$SYSROOT_INPUT" 2>/dev/null && pwd -P)" || {
   printf 'Sysroot no encontrado: %s\n' "$SYSROOT_INPUT" >&2
@@ -64,7 +64,7 @@ SYSTEM_LIBRARIES=(
 
 is_system_library() {
   local name="$1" pattern
-  for pattern in "\${SYSTEM_LIBRARIES[@]}"; do
+  for pattern in "${SYSTEM_LIBRARIES[@]}"; do
     case "$name" in
       $pattern) return 0 ;;
     esac
@@ -131,7 +131,7 @@ copy_dependency() {
 
 scan_elf() {
   local elf="$1" soname source
-  if [ -n "\${SCANNED[$elf]+x}" ]; then
+  if [ -n "${SCANNED[$elf]+x}" ]; then
     return 0
   fi
   SCANNED["$elf"]=1
@@ -160,7 +160,7 @@ scan_elf() {
 while true; do
   progress=0
   while IFS= read -r -d '' candidate; do
-    if is_elf "$candidate" && [ -z "\${SCANNED[$candidate]+x}" ]; then
+    if is_elf "$candidate" && [ -z "${SCANNED[$candidate]+x}" ]; then
       scan_elf "$candidate"
       progress=1
     fi
@@ -168,24 +168,24 @@ while true; do
   [ "$progress" -eq 1 ] || break
 done
 
-if [ "\${#COPIED[@]}" -gt 0 ]; then
+if [ "${#COPIED[@]}" -gt 0 ]; then
   command -v patchelf >/dev/null 2>&1 || {
     echo "Falta patchelf en WSL para definir RPATH \$ORIGIN en las bibliotecas privadas." >&2
     exit 2
   }
-  for library in "\${!COPIED[@]}"; do
+  for library in "${!COPIED[@]}"; do
     patchelf --set-rpath '$ORIGIN' "$library"
   done
 fi
 
 # Re-scan after copying and ensure every non-system dependency resolves either
 # inside the private app directory or in the ArkOS sysroot.
-for library in "\${!COPIED[@]}"; do
+for library in "${!COPIED[@]}"; do
   if ! is_elf "$library"; then
     printf 'Biblioteca privada dejó de ser ELF: %s\n' "$library" >&2
     exit 3
   fi
 done
 
-printf '\nDependencias compartidas privadas empaquetadas: %s\n' "\${#COPIED[@]}"
+printf '\nDependencias compartidas privadas empaquetadas: %s\n' "${#COPIED[@]}"
 printf 'No se copiaron ni reemplazaron glibc, libstdc++, SDL3 ni el stack Mali/EGL/GLES/GBM/DRM.\n'

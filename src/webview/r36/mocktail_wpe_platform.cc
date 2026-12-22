@@ -2,7 +2,6 @@
 
 #include "runtime/webview_frame_transport.h"
 
-#include <wpe/WPEBufferDMABuf.h>
 
 #include <EGL/egl.h>
 #include <EGL/eglext.h>

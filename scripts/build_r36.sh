@@ -23,6 +23,11 @@ if [ ! -d "$SYSROOT" ]; then
   exit 2
 fi
 
+R36_SYSROOT="$SYSROOT" bash "$ROOT/scripts/r36_link_runtime_sonames.sh" || {
+  printf 'No se pudieron preparar los nombres de enlace ARM64 en el sysroot del host.\n' >&2
+  exit 2
+}
+
 R36_SYSROOT="$SYSROOT" bash "$ROOT/scripts/r36_build_preflight.sh" || {
   printf 'Preflight falló. No se inició la compilación.\n' >&2
   exit 2
