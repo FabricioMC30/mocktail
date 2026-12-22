@@ -68,6 +68,8 @@ mkdir -p "$ROOT/dist"
 tar -C "$STAGE_DIR" -czf "$ROOT/dist/mocktail-r36-arm64-EXPERIMENTAL.tar.gz" .
 sha256sum "$ROOT/dist/mocktail-r36-arm64-EXPERIMENTAL.tar.gz" \
   > "$ROOT/dist/mocktail-r36-arm64-EXPERIMENTAL.tar.gz.sha256"
+: > "$STAGE_MARKER"
+trap - EXIT
 
 printf '\nPaquete de staging creado:\n%s\n' \
   "$ROOT/dist/mocktail-r36-arm64-EXPERIMENTAL.tar.gz"

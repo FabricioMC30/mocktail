@@ -103,6 +103,7 @@ section "SYSROOT Y ABI GLIBC"
 printf 'Sysroot: %s\n' "$SYSROOT"
 need_file "$SYSROOT"
 need_file "$SYSROOT/usr/include/features.h"
+need_file "$SYSROOT/usr/lib/aarch64-linux-gnu/glib-2.0/include/glibconfig.h"
 need_library "libc" "libc.so.6"
 need_library "dynamic-loader" "ld-linux-aarch64.so.1" "ld-2.30.so"
 need_library "libstdc++" "libstdc++.so.6"
@@ -185,10 +186,18 @@ if [ -f "$SDL_VERSION_HEADER" ]; then
   fi
 fi
 TTF_VERSION_HEADER="$SYSROOT/usr/include/SDL3_ttf/SDL_ttf.h"
-if [ -f "$TTF_VERSION_HEADER" ] && grep -q 'SDL_TTF_VERSION_ATLEAST' "$TTF_VERSION_HEADER"; then
-  printf '[OK] headers SDL3_ttf incluyen el control de versión\n'
+if [ -f "$TTF_VERSION_HEADER" ]; then
+  TTF_MAJOR="$(awk '/#define SDL_TTF_MAJOR_VERSION/ {print $3; exit}' "$TTF_VERSION_HEADER")"
+  TTF_MINOR="$(awk '/#define SDL_TTF_MINOR_VERSION/ {print $3; exit}' "$TTF_VERSION_HEADER")"
+  TTF_MICRO="$(awk '/#define SDL_TTF_MICRO_VERSION/ {print $3; exit}' "$TTF_VERSION_HEADER")"
+  TTF_FOUND="${TTF_MAJOR:-?}.${TTF_MINOR:-?}.${TTF_MICRO:-?}"
+  if [ "$TTF_FOUND" = "3.2.2" ]; then
+    printf '[OK] headers SDL3_ttf %s\\n' "$TTF_FOUND"
+  else
+    fail "headers SDL3_ttf $TTF_FOUND; se requieren exactamente 3.2.2"
+  fi
 else
-  fail "headers SDL3_ttf no contienen el API de versión esperado"
+  fail "headers SDL3_ttf no encontrados"
 fi
 
 section "RESULTADO"
