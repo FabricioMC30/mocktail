@@ -443,6 +443,49 @@ target_link_libraries(mocktail_webview_helper_policy PUBLIC
 )
 mocktail_apply_compile_options(mocktail_webview_helper_policy)
 
+option(MOCKTAIL_BUILD_R36_WPE_PROBE
+  "Build a non-production WPEPlatform frame-export probe for R36" OFF)
+if(MOCKTAIL_BUILD_R36_WPE_PROBE)
+  if(NOT MOCKTAIL_R36_TARGET)
+    message(FATAL_ERROR "MOCKTAIL_BUILD_R36_WPE_PROBE requires MOCKTAIL_R36_TARGET=ON")
+  endif()
+  pkg_check_modules(WPE_WEBKIT REQUIRED IMPORTED_TARGET wpe-webkit-2.0)
+  find_path(MOCKTAIL_R36_GBM_INCLUDE_DIR gbm.h REQUIRED)
+  find_library(MOCKTAIL_R36_GBM_LIBRARY NAMES gbm REQUIRED)
+  find_path(MOCKTAIL_R36_EGL_INCLUDE_DIR EGL/egl.h REQUIRED)
+  find_library(MOCKTAIL_R36_EGL_LIBRARY NAMES EGL REQUIRED)
+
+  add_library(mocktail_r36_wpe_platform STATIC
+    src/webview/r36/mocktail_wpe_platform.cc
+  )
+  target_include_directories(mocktail_r36_wpe_platform PUBLIC
+    include
+    src/webview/r36
+    ${MOCKTAIL_R36_GBM_INCLUDE_DIR}
+    ${MOCKTAIL_R36_EGL_INCLUDE_DIR}
+  )
+  target_link_libraries(mocktail_r36_wpe_platform PUBLIC
+    Mocktail::WebViewLauncher
+    PkgConfig::WPE_WEBKIT
+    ${MOCKTAIL_R36_GBM_LIBRARY}
+    ${MOCKTAIL_R36_EGL_LIBRARY}
+  )
+  mocktail_apply_compile_options(mocktail_r36_wpe_platform)
+
+  add_executable(mocktail_r36_wpe_probe
+    src/webview/r36/mocktail_r36_wpe_probe.cc
+  )
+  target_link_libraries(mocktail_r36_wpe_probe PRIVATE
+    mocktail_r36_wpe_platform
+    PkgConfig::WPE_WEBKIT
+  )
+  mocktail_apply_compile_options(mocktail_r36_wpe_probe)
+  install(TARGETS mocktail_r36_wpe_probe
+    RUNTIME DESTINATION ${CMAKE_INSTALL_LIBDIR}/mocktail
+    COMPONENT Runtime
+  )
+endif()
+
 if(MOCKTAIL_BUILD_DESKTOP_WEBVIEW_HELPER)
   add_executable(mocktail_webview_helper
     src/webview/mocktail_webview_helper.cc
